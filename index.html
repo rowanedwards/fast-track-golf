@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fast-track golf</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
 h1{font-size:clamp(32px,8vw,44px);text-wrap:balance}h2{font-size:26px;margin:0 0 8px}h3{font-size:21px;margin:0 0 4px}
 p{margin:6px 0}small,.mute{color:var(--mute);font-size:14px}
-.top{background:var(--green);color:#fff;padding:18px max(4vw,16px) 22px}
+.top{background:var(--green);color:#fff;padding:calc(18px + env(safe-area-inset-top)) max(4vw,16px,env(safe-area-inset-right),env(safe-area-inset-left)) 22px}
 .top .mute{color:#cfe3d6}.top .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .wrap{max-width:720px;margin:0 auto;padding:14px max(3vw,12px)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
@@ -34,7 +34,7 @@ p{margin:6px 0}small,.mute{color:var(--mute);font-size:14px}
 button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 button.pri{background:var(--flag);border-color:var(--flag);color:#fff}button.go{background:var(--green);border-color:var(--green);color:#fff}
 .hero button{background:#fff;color:#0f4a32;border-color:#fff}.hero button.pri{background:var(--flag);border-color:var(--flag);color:#fff}
-button.on{background:var(--green);color:#fff;border-color:var(--green)}button.sm{min-height:36px;padding:6px 12px;font-size:14px}
+button.on{background:var(--green);color:#fff;border-color:var(--green)}button.sm{min-height:44px;padding:6px 12px;font-size:14px}
 button:disabled{opacity:.5}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
 input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 textarea{min-height:70px}label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
@@ -60,7 +60,7 @@ td input{min-height:36px;padding:5px 6px;width:64px;font-size:16px}td input.club
 .fig{position:relative;height:200px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
 .frames figure{margin:0;position:relative}.frames img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#000;display:block}
-.frames figcaption{font-size:12px;text-align:center}.frames button{position:absolute;top:2px;right:2px;min-height:26px;padding:0 7px;font-size:13px;border-radius:7px}
+.frames figcaption{font-size:12px;text-align:center}.frames button{position:absolute;top:0;right:0;min-height:44px;min-width:44px;padding:0 7px;font-size:13px;border-radius:7px}
 video{width:100%;max-height:60vh;background:#000;border-radius:10px;display:block}
 input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .out{white-space:pre-wrap}.coach dt{font-weight:600;margin-top:8px}.coach dd{margin:2px 0 0}
@@ -102,7 +102,7 @@ const r0=n=>n==null?'–':String(Math.round(n));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const rand=(lo,hi,step=5)=>lo+step*Math.floor(Math.random()*((hi-lo)/step+1));
-const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){toast("Device storage unavailable. Keep this page open until your data is saved.");return false}return true}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)}
 
@@ -126,42 +126,94 @@ Coaching principles you must follow:
 - Be honest about uncertainty. From 2D phone frames you cannot see the clubface reliably; say what you can and cannot tell. If data is thin, say what to collect next.
 - Australian English, metres. Short, plain sentences. No jargon without a one-line meaning.`;
 
-let db=null,sample=null,assets=null,imgMax=0,remote=false;
+let db=null,sample=null,assets=null,imgMax=0;
 let profile=LS.get('ftg-profile')||{};
-let sessions=LS.get('ftg-sessions')||[];
+// Keep the server cache separate from device-only sessions awaiting their first upload.
+let sessions=LS.get('ftg-cache')||LS.get('ftg-sessions')||[];
+let pending=LS.get('ftg-pending')||{};
+const legacy=LS.get('ftg-sessions')||[];
+const localProfileEdits=new Set();
+const writes=new Map();
+let serverReady=false,profileReady=false;
+const historyEdits=LS.get('ftg-history-edits')||{};
+function mergePending(rows){
+ const byId=new Map(rows.map(s=>[s.id,s]));
+ for(const s of legacy)if(!byId.has(s.id))byId.set(s.id,s);
+ for(const [id,s] of Object.entries(pending)){if(s)byId.set(id,s);else byId.delete(id)}
+ return [...byId.values()]
+}
+sessions=mergePending(sessions);
 let draft=LS.get('ftg-draft');
-let editing=null, pickType=null, delArm=null, timers={}, coachOut=null, reviewOut=null;
+let editing=null, pickType=null, delArm=null, timers={}, reviewOut=null;
 const saveDraft=()=>LS.set('ftg-draft',draft);
 
 /* ---------- storage ---------- */
+function serial(key,run){
+ const next=(writes.get(key)||Promise.resolve()).catch(()=>{}).then(run);
+ writes.set(key,next);
+ return next.finally(()=>{if(writes.get(key)===next)writes.delete(key)})
+}
 async function saveProfile(){
  profile.updated=Date.now();
- if(db){await db.doc('golf/profile').set(clone(profile))}
- LS.set('ftg-profile',profile)}
+ const value=clone(profile);
+ LS.set('ftg-profile',value);
+ const changes=LS.get('ftg-profile-pending')||{};
+ for(const key of localProfileEdits)changes[key]=value[key];
+ changes.updated=value.updated;
+ LS.set('ftg-profile-pending',changes);
+ if(db&&profileReady)await flushProfile()
+}
+function flushProfile(){
+ return serial('profile',async()=>{
+  const edits=LS.get('ftg-profile-pending');if(!edits)return;
+  const value={...profile,...edits};
+  await db.doc('golf/profile').set(clone(value));
+  if(JSON.stringify(LS.get('ftg-profile-pending'))===JSON.stringify(edits))LS.set('ftg-profile-pending',null)
+ })
+}
+function flushSession(id){
+ return serial('session/'+id,async()=>{
+  if(!Object.hasOwn(pending,id))return;
+  const value=pending[id],doc=db.collection('sessions').doc(id);
+  if(value)await doc.set(clone(value));else await doc.delete();
+  if(pending[id]===value){delete pending[id];LS.set('ftg-pending',pending)}
+ })
+}
+async function storeSession(id,value){
+ pending[id]=value;
+ const queued=LS.set('ftg-pending',pending);
+ sessions=mergePending(sessions);sortS();
+ const cached=LS.set('ftg-cache',sessions);
+ if(db&&serverReady){
+  try{await flushSession(id)}catch(err){sync('Changes awaiting sync');throw err}
+ }
+ else if(!queued||!cached)throw new Error('Could not save on this device. Keep the entry open.')
+}
 async function saveSession(s){
+ if(new Blob([JSON.stringify(s)]).size>250*1024)throw new Error('This session is too large to sync. Reduce the shot data or notes before saving.');
  s.updated=Date.now();if(!s.created)s.created=s.updated;
- const i=sessions.findIndex(x=>x.id===s.id);if(i>=0)sessions[i]=s;else sessions.push(s);sortS();
- if(db){await db.collection('sessions').doc(s.id).set(clone(s))}else LS.set('ftg-sessions',sessions)}
-async function delSession(id){
- sessions=sessions.filter(s=>s.id!==id);
- if(db)await db.collection('sessions').doc(id).delete();else LS.set('ftg-sessions',sessions)}
+ await storeSession(s.id,clone(s))
+}
+const delSession=id=>storeSession(id,null);
 const sortS=()=>sessions.sort((a,b)=>(b.date+(b.created||0)).localeCompare(a.date+(a.created||0)));
 
 /* ---------- plan logic ---------- */
-const baselines=()=>sessions.filter(s=>s.type==='baseline'&&s.games?.['base-app']?.prox?.length);
+const baselines=()=>sessions.filter(s=>s.type==='baseline'&&s.games?.['base-app']?.prox?.length===14);
+const fullNine=s=>s.games?.nine?.prox?.length===9;
 function suggest(){
  const b=baselines()[0];
  if(!b)return 'baseline';
  if(daysBetween(b.date,today())>=28)return 'baseline';
  const last=sessions.find(s=>s.type!=='baseline');
  if(!last)return 'approach';
- if(last.date===today())return last.type;
+ if(last.date===today()&&Object.hasOwn(TYPES,last.type))return last.type;
  return ROT[(ROT.indexOf(last.type)+1)%ROT.length]||'approach'}
 const P=()=>profile.priority||{};
+const priorityForm={};
 function blocks(type){
  const p=P(),fault=p.fault||'No fault picked yet. Use this block for clean strike: ball first, then turf.',drill=p.drill||'Line on the mat (or a towel 10 cm behind the ball). Strike the ball before the line.';
  const oc=p.outside||'Pick a start line and say it out loud before each ball.',bc=p.body?'Body cue for slow reps only: '+p.body:'';
- const speed='Speed sticks: 30 swings in sets of 10 (light, medium, heavy), both sides.';
+ const speed=profile.sticks&&!String(profile.injury||'').trim()?'Optional speed work after warming up, if the bay allows it and you have room to swing. Stop if it hurts.':'';
  const change={t:'Change block',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
  const transferA={t:'Transfer block',m:30,x:`New club and target every ball, 60 to 170 m. Outside cue: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
  switch(type){
@@ -186,6 +238,20 @@ function blocks(type){
  case 'play':return[{t:'Play 18',m:150,x:'Full routine every shot. Pick targets from your own dispersion: aim at the fat side when the miss brings trouble. Avoid doubles.',game:'round'}];
  }return[]}
 
+const metres={m:1,yd:0.9144},kmh={'km/h':1,mph:1.609344,'m/s':3.6};
+function unitsFor(s){
+ const distance=s?.units?.distance??profile.dist,speed=s?.units?.speed??profile.speed;
+ return {distance:Object.hasOwn(metres,distance)?distance:'m',speed:Object.hasOwn(kmh,speed)?speed:'km/h'}
+}
+function convert(value,from,to,factors){
+ if(value==null||!Object.hasOwn(factors,from)||!Object.hasOwn(factors,to))return null;
+ return Math.round(value*factors[from]/factors[to]*100)/100
+}
+function driverCarry(s){
+ const balls=(s.games?.driver||s.games?.['base-drv'])?.balls||[];
+ return convert(avg(balls.map(b=>b.carry)),unitsFor(s).distance,unitsFor().distance,metres)
+}
+
 /* ---------- games ---------- */
 function ensureGame(b){
  draft.games=draft.games||{};
@@ -199,24 +265,25 @@ function ensureGame(b){
  draft.games[k]=g;saveDraft();return g}
 function gameHTML(b){
  const k=b.game,g=ensureGame(b);
+ const entered=key=>esc(draft.entryFields?.[key+'-'+k]??'');
  if(g.kind==='approach'){
   const i=g.prox.length,n=g.targets.length,tot=g.prox.reduce((s,x)=>s+x,0);
-  const logs=g.prox.map((p,j)=>`<span>${g.targets[j]} m → ${r1(p)}</span>`).join('');
+  const logs=g.prox.map((p,j)=>`<span>${esc(g.targets[j])} m → ${r1(p)}</span>`).join('');
   return `<div class="card" style="margin:10px 0 0;background:var(--green2);border:0">
-  ${i<n?`<small>Shot ${i+1} of ${n}</small><div class="big num">${g.targets[i]}<small> m</small></div>
+  ${i<n?`<small>Shot ${i+1} of ${n}</small><div class="big num">${esc(g.targets[i])}<small> m</small></div>
   <label for="px-${k}">Finished how far from the pin (m)?</label>
-  <div class="grid2"><input id="px-${k}" inputmode="decimal" type="number" step="0.1" min="0" placeholder="e.g. 8.5"><button class="go" data-act="prox" data-g="${k}">Save shot</button></div>`
+  <div class="grid2"><input id="px-${k}" inputmode="decimal" type="number" step="0.1" min="0" value="${entered('px')}" enterkeyhint="done" placeholder="e.g. 8.5"><button class="go" data-act="prox" data-g="${k}">Save shot</button></div>`
   :`<h3>Done: ${r1(tot)} m total</h3><p>Average ${r1(tot/n)} m from the pin.</p>`}
   <div class="shotlog">${logs}</div>
   <div class="btns">${i?`<button class="sm" data-act="undo" data-g="${k}">Undo last</button>`:''}${k==='nine'&&!i?`<button class="sm" data-act="regen" data-g="${k}">New distances</button>`:''}</div></div>`}
  if(g.kind==='driver'){
   const n=g.balls.length,fw=g.balls.filter(x=>x.fw).length;
   return `<div class="card" style="margin:10px 0 0;background:var(--green2);border:0">
-  ${n<10?`<small>Ball ${n+1} of 10</small><div class="grid2"><div><label for="dc-${k}">Carry (${profile.dist||'m'})</label><input id="dc-${k}" type="number" inputmode="decimal"></div><div><label for="db-${k}">Ball speed (${profile.speed||'km/h'})</label><input id="db-${k}" type="number" inputmode="decimal"></div></div>
+  ${n<10?`<small>Ball ${n+1} of 10</small><div class="grid2"><div><label for="dc-${k}">Carry (${esc(unitsFor(draft).distance)})</label><input id="dc-${k}" value="${entered('dc')}" min="0" type="number" inputmode="decimal"></div><div><label for="db-${k}">Ball speed (${esc(unitsFor(draft).speed)})</label><input id="db-${k}" value="${entered('db')}" min="0" type="number" inputmode="decimal"></div></div>
   <div class="btns"><button class="go" data-act="drv" data-fw="1" data-g="${k}">In the fairway</button><button data-act="drv" data-fw="0" data-g="${k}">Missed</button></div>`
   :`<h3>Done: ${fw} of 10 in the fairway</h3>`}
   <p class="mute">${n?`${fw}/${n} in · average carry ${r0(avg(g.balls.map(x=>x.carry)))} · ball speed ${r0(avg(g.balls.map(x=>x.bs)))}`:''}</p>
-  <div class="shotlog">${g.balls.map(x=>`<span>${x.carry??'–'} ${x.fw?'✓':'✗'}</span>`).join('')}</div>
+  <div class="shotlog">${g.balls.map(x=>`<span>${esc(x.carry??'–')} ${x.fw?'✓':'✗'}</span>`).join('')}</div>
   ${n?`<div class="btns"><button class="sm" data-act="undo" data-g="${k}">Undo last</button></div>`:''}</div>`}
  if(g.kind==='short'){
   const f=[['p1','1 m putts made /10'],['p2','2 m putts made /10'],['p3','3 m putts made /10'],['lag','Lags inside 1 m /10'],['ud','Up and downs /10']];
@@ -227,7 +294,7 @@ function gameHTML(b){
  return ''}
 function scoreOf(s){
  const g=s.games||{};
- if(g.nine&&g.nine.prox.length)return{v:g.nine.prox.reduce((a,b)=>a+b,0)/g.nine.prox.length,l:'avg m from pin',lo:true};
+ if(g.nine&&g.nine.prox.length)return{v:avg(g.nine.prox),l:'avg m from pin',lo:true};
  if(g['base-app']&&g['base-app'].prox.length)return{v:avg(g['base-app'].prox),l:'avg m from pin',lo:true};
  if(g.driver&&g.driver.balls.length)return{v:g.driver.balls.filter(x=>x.fw).length,l:'of '+g.driver.balls.length+' fairways'};
  if(g.short){const t=['p1','p2','p3','lag','ud'].map(k=>num(g.short[k])).filter(x=>x!=null);if(t.length)return{v:t.reduce((a,b)=>a+b,0),l:'of '+t.length*10+' made'}}
@@ -237,11 +304,11 @@ function scoreOf(s){
 /* ---------- views ---------- */
 function vToday(){
  const sug=suggest();
- if(draft&&draft.date!==today()&&!draft.saved){/* keep yesterday's unsaved draft available in Log */}
+
  const live=draft&&draft.date===today()?draft:null;
- const type=pickType||(live?live.type:sug);
+ const type=pickType||(live&&Object.hasOwn(TYPES,live.type)?live.type:sug);
  const T=TYPES[type],p=P(),b=baselines()[0];
- const needProfile=!profile.handicap&&!profile.score;
+ const needProfile=num(profile.handicap)==null&&num(profile.score)==null;
  const retest=b?28-daysBetween(b.date,today()):null;
  const bl=blocks(type);
  const doneB=(live&&live.type===type&&live.done)||{};
@@ -250,7 +317,8 @@ function vToday(){
  <h1 style="margin:10px 0 4px">${esc(T.name)}</h1><p class="mute">${esc(T.sub)} · about ${T.min} min</p>
  ${p.fault&&type!=='baseline'?`<div class="prio" style="margin-top:12px;border-color:#fff"><small>Current priority</small><p style="font-weight:600;margin:2px 0">${esc(p.fault)}</p><p>Outside cue: ${esc(p.outside||'–')}</p></div>`:''}
  ${type==='baseline'&&b?`<p class="note" style="color:var(--ink)">Retest: compare against ${fmtD(b.date)}.</p>`:''}
- <div class="btns">${live&&live.type===type?`<button class="pri" data-act="finish">Finish and log</button>`:`<button class="pri" data-act="start" data-t="${type}">Start session</button>`}</div></div>
+ <div class="btns">${live&&live.type===type?`<button class="pri" data-act="finish">Finish and log</button>`:`<button class="pri" data-act="start" data-t="${type}">${draft?'Review unfinished session':'Start session'}</button>`}</div></div>
+ ${draft&&(!live||live.type!==type)?`<p class="note">You have an unfinished ${esc(TYPES[draft.type]?.name||'session')} from ${fmtD(draft.date)}. Save it in Log before starting another.</p>`:''}
  <div class="chips" aria-label="Pick a different session">${Object.keys(TYPES).map(k=>`<button class="sm ${k===type?'on':''}" data-act="pick" data-t="${k}">${TYPES[k].name}</button>`).join('')}</div>
  <div class="card" style="margin-top:12px"><h2>The session</h2>
  ${bl.map((x,i)=>`<div class="block ${doneB[i]?'done':''}"><div class="hd"><h3>${esc(x.t)}</h3><small>${x.m} min</small></div>
@@ -280,9 +348,9 @@ function sessForm(s){
  <button class="sm" data-act="addshot">Add a shot by hand</button></div><p id="shot-st" class="mute"></p>
  ${shots.length?`<div class="scroll" style="margin-top:8px"><table><thead><tr>${H.map(h=>`<th>${h}</th>`).join('')}<th></th></tr></thead><tbody>
  ${shots.map((r,i)=>`<tr>${F.map(f=>`<td><input class="${f==='club'||f==='strike'?'club':''}" ${f==='club'||f==='strike'?'':'inputmode="decimal"'} data-shot="${i}" data-f="${f}" value="${esc(r[f]??'')}" aria-label="${f} shot ${i+1}"></td>`).join('')}<td><button class="sm" data-act="rmshot" data-i="${i}" aria-label="Remove shot">✕</button></td></tr>`).join('')}
- </tbody></table></div><p class="mute">${shots.length} shots. Distances in ${esc(profile.dist||'m')}, speeds in ${esc(profile.speed||'km/h')}. Path and face in degrees, + is right (out to in path).</p>`:''}
+ </tbody></table></div><p class="mute">${shots.length} shots. Distances in ${esc(unitsFor(s).distance)}, speeds in ${esc(unitsFor(s).speed)}. Path and face are in degrees relative to the target line. Positive is right.</p>`:''}
  </div>
- ${(s.swing||[]).length?`<div class="card"><h2>Swing checks</h2>${s.swing.map(w=>`<p><b>${esc(w.view)} · ${esc(w.club)}</b></p><div class="frames">${(w.frames||[]).map(f=>`<figure><img alt="${esc(f.label)}" src="${f.id?'/_blob/'+encodeURIComponent(f.id):''}"><figcaption>${esc(f.label)}</figcaption></figure>`).join('')}</div>${w.analysis?`<p class="out">${esc(w.analysis.summary||'')}</p>`:''}`).join('')}</div>`:''}
+ ${(s.swing||[]).length?`<div class="card"><h2>Swing checks</h2>${s.swing.map(w=>`<p><b>${esc(w.view)} · ${esc(w.club)}</b></p><div class="frames">${(w.frames||[]).map(f=>`<figure>${f.id?`<img alt="${esc(f.label)}" src="/_blob/${encodeURIComponent(f.id)}">`:''}<figcaption>${esc(f.label)}</figcaption></figure>`).join('')}</div>${w.analysis?`<p class="out">${esc(w.analysis.summary||'')}</p>`:''}`).join('')}</div>`:''}
  <div class="card"><div class="btns" style="margin-top:0"><button class="go" data-act="save">Save session</button>${sample?`<button class="pri" data-act="coach">Save and get coaching</button>`:''}${s.saved?`<button data-act="newlog">New entry</button>`:''}</div>
  <div id="coach" class="coach">${s.coach?coachHTML(s.coach):''}</div></div>`}
 function coachHTML(c){
@@ -295,11 +363,12 @@ function vLog(){
  if(!editing)editing=draft||null;
  const hist=sessions.slice(0,60);
  return `${editing?sessForm(editing):`<div class="card"><h2>Nothing in progress</h2><p>Start a session on the Today tab, or log one you've already done.</p><div class="btns"><button class="go" data-act="newlog">Log a session</button></div></div>`}
+ ${draft&&editing!==draft?'<div class="card"><button data-act="resume">Return to unfinished session</button></div>':''}
  <div class="card"><h2>History</h2>${hist.length?`<ul class="list">${hist.map(s=>{const sc=scoreOf(s);return `<li><div><b>${fmtD(s.date)}</b> · ${esc(TYPES[s.type]?.name||s.type)}<br><small>${sc?r1(sc.v)+' '+esc(sc.l):'no test score'}${s.coach?.headline?' · '+esc(s.coach.headline):''}</small></div>
  <div style="display:flex;gap:6px;flex:none"><button class="sm" data-act="open" data-id="${esc(s.id)}">Open</button><button class="sm" data-act="del" data-id="${esc(s.id)}">${delArm===s.id?'Sure?':'Delete'}</button></div></li>`}).join('')}</ul>`:'<p class="mute">No sessions yet. Your first will be the baseline test.</p>'}</div>`}
 
 /* swing */
-const sw={url:null,view:'Down the line',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,dur:0};
+const sw={url:null,view:'Down the line',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,time:0,revision:0,busy:false};
 function vSwing(){
  const lab=['Address','Takeaway','Top','Transition','Delivery','Impact','Release','Finish'];
  return `<details class="card"><summary>How to film so Claude can read it</summary><p>Phone on a tripod at hip height, about 3 m away, same spot every visit. Down the line: camera on your hand line, pointing at the target, with the sim screen in frame. Face on: square to your chest. Slow motion on. One swing per clip is easiest.</p></details>
@@ -309,7 +378,7 @@ function vSwing(){
  <label for="sw-file">Video from your camera roll</label><input id="sw-file" type="file" accept="video/*">
  <div id="sw-play" ${sw.url?'':'hidden'} style="margin-top:12px"><video id="sw-v" playsinline muted preload="auto" ${sw.url?`src="${sw.url}"`:''}></video>
  <input type="range" id="sw-r" min="0" max="1000" value="0" aria-label="Scrub through the swing">
- <div class="btns" style="margin-top:4px"><button class="sm" data-act="step" data-d="-1">◀ Frame</button><button class="sm" data-act="step" data-d="1">Frame ▶</button><button class="sm" data-act="mark" data-m="in">Set start</button><button class="sm" data-act="mark" data-m="out">Set end</button><button class="sm go" data-act="auto">Auto 8 frames</button></div>
+ <div class="btns" style="margin-top:4px"><button class="sm" data-act="step" data-d="-1">−1/60 s</button><button class="sm" data-act="step" data-d="1">+1/60 s</button><button class="sm" data-act="mark" data-m="in">Set start</button><button class="sm" data-act="mark" data-m="out">Set end</button><button class="sm go" data-act="auto">Auto 8 frames</button></div>
  <p class="mute" id="sw-t">${sw.inT!=null?'Start '+sw.inT.toFixed(2)+' s':''} ${sw.outT!=null?'· End '+sw.outT.toFixed(2)+' s':''}</p>
  <label>Or grab the frame on screen as</label><div class="chips">${lab.map(l=>`<button class="sm" data-act="grab" data-l="${l}">${l}</button>`).join('')}</div></div></div>
  <div class="card"><h2>Frames (${sw.frames.length}/8)</h2>${sw.frames.length?`<div class="frames">${sw.frames.map((f,i)=>`<figure><img alt="${esc(f.label)}" src="${f.url}"><figcaption>${esc(f.label)}</figcaption><button data-act="rmf" data-i="${i}" aria-label="Remove frame">✕</button></figure>`).join('')}</div>`:'<p class="mute">Load a video, then tap Auto 8 frames, or grab the key moments yourself.</p>'}
@@ -318,15 +387,16 @@ function vSwing(){
  <p class="mute">Body angles measured frame by frame (head movement, hip sway, spine tilt) still run outside the app: send the clip to Claude in your project for a pose-tracking report.</p>`}
 function swHTML(a){
  return `<h2 style="margin-top:14px">What Claude sees</h2><p style="font-weight:600">${esc(a.summary||'')}</p>
- ${(a.checkpoints||[]).length?`<dl>${a.checkpoints.map(c=>`<dt>${esc(c.frame)}</dt><dd>${esc(c.note)}</dd>`).join('')}</dl>`:''}
+ ${Array.isArray(a.checkpoints)&&a.checkpoints.length?`<dl>${a.checkpoints.map(c=>`<dt>${esc(c?.frame)}</dt><dd>${esc(c?.note)}</dd>`).join('')}</dl>`:''}
  <dl>${[['Likely cause',a.likelyCause],['How it fits your numbers',a.linksToData],['Drill',a.drill],['Outside cue',a.outsideCue],['Body cue (slow reps only)',a.bodyCue],['Filming tip',a.filmingTip]].filter(r=>r[1]).map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${a.confidence?`<small>Confidence: ${esc(a.confidence)}</small>`:''}`}
 
 /* progress */
+const inLastWeek=s=>{const age=daysBetween(s.date,today());return age>=0&&age<7};
 function vProgress(){
- const wk=sessions.filter(s=>daysBetween(s.date,today())<7).length;
+ const wk=sessions.filter(s=>inLastWeek(s)).length;
  const bs=baselines();const b0=bs[bs.length-1],b1=bs[0];
- const app=sessions.filter(s=>s.games?.nine?.prox?.length).slice().reverse();
- const drv=sessions.filter(s=>(s.games?.driver||s.games?.['base-drv'])).map(s=>({d:s.date,g:s.games.driver||s.games['base-drv']})).filter(x=>x.g.balls.length).reverse();
+ const app=sessions.filter(fullNine).slice().reverse();
+ const drv=sessions.filter(s=>(s.games?.driver||s.games?.['base-drv'])).map(s=>({d:s.date,g:s.games.driver||s.games['base-drv'],carry:driverCarry(s)})).filter(x=>x.g.balls.length).reverse();
  const lastApp=app.length?scoreOf(app[app.length-1]).v:null;
  const lastDrv=drv.length?drv[drv.length-1].g:null;
  const dist=[50,70,90,110,130,150,170];
@@ -336,16 +406,16 @@ function vProgress(){
  <div class="kpi"><small>Sessions this week</small><div class="num">${wk}</div><small>target 4 to 5</small></div>
  <div class="kpi"><small>Last 9-to-9</small><div class="num">${r1(lastApp)}<small> m</small></div><small>avg from pin</small></div>
  <div class="kpi"><small>Baseline approach</small><div class="num">${b1?r1(scoreOf(b1)?.v):'–'}<small> m</small></div><small>${b1?fmtD(b1.date):'not done yet'}</small></div>
- <div class="kpi"><small>Driver</small><div class="num">${lastDrv?r0(avg(lastDrv.balls.map(x=>x.carry))):'–'}</div><small>${lastDrv?lastDrv.balls.filter(x=>x.fw).length+'/'+lastDrv.balls.length+' fairways':'no driver test yet'}</small></div></div>
+ <div class="kpi"><small>Driver</small><div class="num">${lastDrv?r0(drv[drv.length-1].carry)+' <small>'+esc(unitsFor().distance)+'</small>':'–'}</div><small>${lastDrv?lastDrv.balls.filter(x=>x.fw).length+'/'+lastDrv.balls.length+' fairways':'no driver test yet'}</small></div></div>
  <div class="card" style="margin-top:14px"><h2>Approach proximity</h2><p class="mute">Average metres from the pin in each 9-to-9 test. Lower is better.</p>
  ${app.length>1?`<div class="fig" id="ch-app"><svg></svg></div>`:'<p>Two scored approach sessions and a trend line appears here.</p>'}</div>
  <div class="card"><h2>Baseline by distance</h2>${b1?`<p class="mute">Metres from the pin. Green: ${fmtD(b1.date)}${b0!==b1?'. Red line: first baseline, '+fmtD(b0.date):''}.</p>
  ${dist.map(d=>{const a=pd(b1,d),z=b0!==b1?pd(b0,d):null;return `<div class="bar"><span>${d} m</span><span class="t"><i style="width:${a==null?0:Math.min(100,a/maxP*100)}%"></i>${z!=null?`<i class="b" style="width:${Math.min(100,z/maxP*100)}%"></i>`:''}</span><b>${r1(a)}</b></div>`}).join('')}`:'<p>Do the baseline test to see where approach shots cost you most.</p>'}</div>
- <div class="card"><h2>Driver carry</h2>${drv.length>1?`<div class="fig" id="ch-drv"><svg></svg></div>`:'<p>Two driver tests and a trend appears here.</p>'}</div>
+ <div class="card"><h2>Driver carry</h2>${drv.filter(x=>x.carry!=null).length>1?`<div class="fig" id="ch-drv"><svg></svg></div>`:'<p>Two driver tests and a trend appears here.</p>'}</div>
  <div class="card"><h2>Weekly review</h2><p>Claude reads every session from the last 7 days, then decides whether to keep your priority or move on.</p>
- <div class="btns">${sample?`<button class="pri" data-act="review" ${sessions.length?'':'disabled'}>Run weekly review</button>`:'<span class="mute">Needs Claude, not available in this view.</span>'}</div><div id="rev" class="coach">${reviewOut?revHTML(reviewOut):(profile.review?revHTML(profile.review):'')}</div></div>
+ <div class="btns">${sample?`<button class="pri" data-act="review" ${sessions.some(inLastWeek)?'':'disabled'}>Run weekly review</button>`:'<span class="mute">Needs Claude, not available in this view.</span>'}</div><div id="rev" class="coach">${reviewOut?revHTML(reviewOut):(profile.review?revHTML(profile.review):'')}</div></div>
  <div class="card"><h2>Scratch vs 10 handicap</h2><div class="scroll"><table><thead><tr><th>Stat</th><th>Scratch</th><th>10 hcp</th></tr></thead><tbody>${BENCH.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div><small>Shot Scope data via Golf Monthly. Course stats, so compare loosely with sim numbers.</small></div>
- <div class="card"><h2>Your data</h2><p>Saved to this page's private store. Only you can open it, and Claude in your golf project can read it when you ask for a review.</p><div class="btns"><button data-act="copy">Copy all data</button></div><textarea id="dump" hidden readonly></textarea></div>`}
+ <div class="card"><h2>Your data</h2><p>Copy your profile and saved sessions to share them with your golf project.</p><div class="btns"><button data-act="copy">Copy all data</button></div><textarea id="dump" hidden readonly></textarea></div>`}
 function revHTML(r){
  return `<p style="font-weight:600;margin-top:12px">${esc(r.summary||'')}</p><dl>${[['Decision',r.keepPriority===false?'Move on to a new priority':'Keep the current priority'],['Priority',r.priority],['Drill',r.drill],['Outside cue',r.outsideCue],['Next week',r.nextWeek],['Watch out for',r.watch]].filter(x=>x[1]).map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>${r.date?`<small>Reviewed ${fmtD(r.date)}</small>`:''}
  <div class="btns"><button class="go sm" data-act="applyrev">Use this as my priority</button></div>`}
@@ -357,9 +427,9 @@ function line(id,pts,unit){
   const ticks=[y0+(y1-y0)*.15,(y0+y1)/2,y1-(y1-y0)*.15];
   s.innerHTML=ticks.map(t=>`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${r1(t)}</text>`).join('')
   +`<polyline fill="none" stroke="var(--green)" stroke-width="3" stroke-linejoin="round" points="${pts.map((p,i)=>X(i)+','+Y(p.y)).join(' ')}"/>`
-  +pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="4.5" fill="var(--flag)"><title>${esc(fmtD(p.d))}: ${r1(p.y)} ${unit}</title></circle>`).join('')
+  +pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="4.5" fill="var(--flag)"><title>${esc(fmtD(p.d))}: ${r1(p.y)} ${esc(unit)}</title></circle>`).join('')
   +`<text x="${L}" y="${H-6}" font-size="12" fill="var(--mute)">${esc(fmtD(pts[0].d))}</text><text x="${W-R}" y="${H-6}" font-size="12" fill="var(--mute)" text-anchor="end">${esc(fmtD(pts[pts.length-1].d))}</text>`};
- const ro=new ResizeObserver(draw);ro.observe(s);draw()}
+ const ro=new ResizeObserver(draw);chartObservers.push(ro);ro.observe(s);draw()}
 
 /* profile */
 function vProfile(){
@@ -379,21 +449,24 @@ function vProfile(){
  <label><input type="checkbox" style="width:auto;min-height:0" data-pf="sticks" ${profile.sticks?'checked':''}> I have speed sticks</label>
  <div class="btns"><button class="go" data-act="saveprof">Save</button></div></div>
  <div class="card"><h2>Current priority</h2><p class="mute">One fault at a time. The coach fills this in, and you can edit it.</p>
- ${[['fault','The fault'],['drill','Drill'],['outside','Outside cue'],['body','Body cue (slow reps only)']].map(([k,l])=>`<label for="q-${k}">${l}</label><input id="q-${k}" data-qf="${k}" value="${esc(p[k]||'')}">`).join('')}
+ ${[['fault','The fault'],['drill','Drill'],['outside','Outside cue'],['body','Body cue (slow reps only)']].map(([k,l])=>`<label for="q-${k}">${l}</label><input id="q-${k}" data-qf="${k}" value="${esc(priorityForm[k]??p[k]??'')}">`).join('')}
  ${p.since?`<p class="mute">Since ${fmtD(p.since)}</p>`:''}<div class="btns"><button class="go" data-act="saveprio">Save priority</button></div></div>
  <div class="card"><h2>Plan</h2><p>The full research and reasoning behind this app: <a href="https://claude.ai/artifact/2rXdAy6AczLFq2ptzweJvK">Rowan's fast-track golf plan</a>.</p></div>`}
 
 /* ---------- render ---------- */
-const cur=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'today'};
+const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'today'};
+const chartObservers=[];
 function render(){
+ chartObservers.splice(0).forEach(o=>o.disconnect());
+ const oldVideo=$('#sw-v');if(oldVideo?.readyState&&oldVideo.src===sw.url)sw.time=oldVideo.currentTime;
  const v=cur();$('#ttl').textContent=VIEWS[v];
  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
  $('#view').innerHTML=({today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
  if(v==='progress'){
-  const app=sessions.filter(s=>s.games?.nine?.prox?.length).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
+  const app=sessions.filter(fullNine).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
   if(app.length>1)line('ch-app',app,'m');
-  const drv=sessions.filter(s=>s.games?.driver||s.games?.['base-drv']).slice().reverse().map(s=>({d:s.date,y:avg((s.games.driver||s.games['base-drv']).balls.map(x=>x.carry))})).filter(p=>p.y!=null);
-  if(drv.length>1)line('ch-drv',drv,profile.dist||'m')}
+  const drv=sessions.filter(s=>s.games?.driver||s.games?.['base-drv']).slice().reverse().map(s=>({d:s.date,y:driverCarry(s)})).filter(p=>p.y!=null);
+  if(drv.length>1)line('ch-drv',drv,unitsFor().distance)}
  if(v==='swing')bindVideo();
  for(const k in timers)tick(k)}
 function sync(t){$('#sync').textContent=t}
@@ -405,86 +478,161 @@ document.addEventListener('click',async e=>{
  try{await (ACT[a]||(()=>{}))(b,e)}catch(err){console.error(err);toast(err?.message||'Something went wrong')}});
 const ACT={
  pick:b=>{pickType=b.dataset.t;render()},
- start:b=>{draft={id:uid(),date:today(),type:b.dataset.t,feel:'',shots:[],swing:[],games:{},done:{},started:Date.now()};pickType=null;saveDraft();editing=null;render();toast('Session started. Timers and scoring are open.')},
- finish:()=>{if(draft&&draft.started&&!draft.minutes)draft.minutes=Math.max(1,Math.round((Date.now()-draft.started)/60000));saveDraft();editing=draft;location.hash='#log'},
+ start:b=>{if(draft){editing=draft;location.hash='#log';return}draft={id:uid(),date:today(),units:unitsFor(),type:b.dataset.t,feel:'',shots:[],swing:[],games:{},done:{},started:Date.now()};pickType=null;saveDraft();editing=null;render();toast('Session started. Timers and scoring are open.')},
+ finish:()=>{if(document.querySelector("[data-gf]:invalid")){document.querySelector("[data-gf]:invalid").reportValidity();return}if(draft?.date===today()&&draft.started&&!draft.minutes)draft.minutes=Math.max(1,Math.round((Date.now()-draft.started)/60000));saveDraft();editing=draft;location.hash='#log'},
  doneb:b=>{draft.done=draft.done||{};draft.done[b.dataset.i]=!draft.done[b.dataset.i];saveDraft();render()},
  gen:b=>{const el=document.getElementById('gen-'+b.dataset.i);el.textContent=rand(+b.dataset.lo,+b.dataset.hi)+' m'},
- timer:b=>{const i=b.dataset.i;if(timers[i]){clearInterval(timers[i].h);delete timers[i];render();return}
-  timers[i]={end:Date.now()+b.dataset.m*60000,h:setInterval(()=>tick(i),1000)};tick(i)},
- prox:b=>{const k=b.dataset.g,g=draft.games[k],v=num(document.getElementById('px-'+k).value);if(v==null){toast('Enter metres from the pin');return}
-  g.prox.push(v);saveDraft();render();document.getElementById('px-'+k)?.focus()},
+ timer:b=>{const i=b.dataset.i;if(timers[i]){clearInterval(timers[i].h);delete timers[i];delete draft.deadlines[i];saveDraft();render();return}
+  (draft.deadlines??={})[i]=Date.now()+b.dataset.m*60000;saveDraft();startTimer(i,draft.deadlines[i])},
+ prox:b=>{const k=b.dataset.g,g=draft.games[k],v=num(document.getElementById('px-'+k).value);if(v==null||v<0){toast('Enter zero or a positive distance from the pin');return}
+  if(g.prox.length>=g.targets.length)return;g.prox.push(v);if(draft.entryFields)delete draft.entryFields['px-'+k];saveDraft();render();document.getElementById('px-'+k)?.focus()},
  undo:b=>{const g=draft.games[b.dataset.g];(g.prox||g.balls).pop();saveDraft();render()},
  regen:b=>{delete draft.games[b.dataset.g];saveDraft();render()},
- drv:b=>{const k=b.dataset.g,g=draft.games[k];g.balls.push({carry:num(document.getElementById('dc-'+k).value),bs:num(document.getElementById('db-'+k).value),fw:b.dataset.fw==='1'});saveDraft();render()},
- newlog:()=>{if(draft&&!draft.saved&&editing!==draft){editing=draft}else{editing={id:uid(),date:today(),type:suggest()==='baseline'&&!baselines().length?'baseline':'approach',feel:'',shots:[],swing:[],games:{}}}render()},
- open:b=>{const s=sessions.find(x=>x.id===b.dataset.id);if(s){editing=clone(s);render();scrollTo(0,0)}},
+ drv:b=>{const k=b.dataset.g,g=draft.games[k];const carry=num(document.getElementById('dc-'+k).value),bs=num(document.getElementById('db-'+k).value);if(carry<0||bs<0){toast('Carry and speed must be zero or greater');return}if(g.balls.length>=10)return;g.balls.push({carry,bs,fw:b.dataset.fw==='1'});if(draft.entryFields){delete draft.entryFields['dc-'+k];delete draft.entryFields['db-'+k]}saveDraft();render()},
+ newlog:()=>{if(draft&&!draft.saved&&editing!==draft){editing=draft}else{editing=draft={id:uid(),date:today(),units:unitsFor(),type:suggest(),feel:'',shots:[],swing:[],games:{}};saveDraft()}render()},
+ resume:()=>{editing=draft;render();scrollTo(0,0)},
+ open:b=>{const s=sessions.find(x=>x.id===b.dataset.id);if(s){editing=clone(historyEdits[s.id]||s);render();scrollTo(0,0)}},
  del:async b=>{const id=b.dataset.id;if(delArm!==id){delArm=id;render();setTimeout(()=>{if(delArm===id){delArm=null;if(cur()==='log')render()}},4000);return}
-  delArm=null;await delSession(id);if(editing?.id===id)editing=null;render();toast('Session deleted')},
+  delArm=null;await delSession(id);clearHistoryEdit(id);if(draft?.id===id){draft=null;saveDraft();stopTimers()}if(editing?.id===id)editing=null;render();toast('Session deleted')},
  addshot:()=>{editing.shots=editing.shots||[];editing.shots.push({});persistEdit();render()},
  rmshot:b=>{editing.shots.splice(+b.dataset.i,1);persistEdit();render()},
  save:async()=>{await commit();render();toast('Saved')},
- coach:async()=>{await commit();await runCoach()},
- setprio:async()=>{const c=editing?.coach||coachOut;if(!c)return;profile.priority={fault:c.priority,drill:c.drill,outside:c.outsideCue,body:c.bodyCue||'',since:today()};await saveProfile();toast('Priority updated. It shows on Today.')},
+ coach:async()=>{const id=await commit();if(editing?.id===id&&cur()==='log'){render();await runCoach()}},
+ setprio:async()=>{const c=editing?.coach;if(!c)return;localProfileEdits.add('priority');for(const k in priorityForm)delete priorityForm[k];profile.priority={fault:c.priority,drill:c.drill,outside:c.outsideCue,body:c.bodyCue||'',since:today()};await saveProfile();toast('Priority updated. It shows on Today.')},
  saveprof:async()=>{await saveProfile();toast('Saved');render()},
- saveprio:async()=>{const q={};document.querySelectorAll('[data-qf]').forEach(i=>q[i.dataset.qf]=i.value.trim());q.since=P().fault===q.fault?(P().since||today()):today();profile.priority=q;await saveProfile();toast('Priority saved')},
+ saveprio:async()=>{const q={};document.querySelectorAll('[data-qf]').forEach(i=>q[i.dataset.qf]=i.value.trim());q.since=P().fault===q.fault?(P().since||today()):today();localProfileEdits.add('priority');profile.priority=q;for(const k in priorityForm)delete priorityForm[k];await saveProfile();toast('Priority saved')},
  review:runReview,
- applyrev:async()=>{const r=reviewOut||profile.review;if(!r)return;profile.priority={fault:r.priority,drill:r.drill,outside:r.outsideCue,body:'',since:r.keepPriority===false?today():(P().since||today())};await saveProfile();toast('Priority updated')},
+ applyrev:async()=>{const r=reviewOut||profile.review;if(!r)return;localProfileEdits.add('priority');for(const k in priorityForm)delete priorityForm[k];profile.priority={fault:r.priority,drill:r.drill,outside:r.outsideCue,body:'',since:r.keepPriority===false?today():(P().since||today())};await saveProfile();toast('Priority updated')},
  copy:async()=>{const txt=JSON.stringify({profile,sessions},null,1);try{await navigator.clipboard.writeText(txt);toast('Copied. Paste it to Claude in your golf project.')}catch(e){const t=$('#dump');t.hidden=false;t.value=txt;t.select();toast('Select all and copy the text box')}},
- step:b=>{const v=$('#sw-v');if(!v)return;v.pause();v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+(+b.dataset.d)/60))},
- mark:b=>{const v=$('#sw-v');if(!v)return;sw[b.dataset.m==='in'?'inT':'outT']=v.currentTime;$('#sw-t').textContent=`${sw.inT!=null?'Start '+sw.inT.toFixed(2)+' s':''} ${sw.outT!=null?'· End '+sw.outT.toFixed(2)+' s':''}`},
- grab:async b=>{const v=$('#sw-v');if(!v||!v.videoWidth){toast('Load a video first');return}if(sw.frames.length>=8){toast('8 frames max. Remove one first.');return}
-  const f=await snap(v);f.label=b.dataset.l;sw.frames.push(f);sw.frames.sort((x,y)=>x.t-y.t);render()},
- auto:async()=>{const v=$('#sw-v');if(!v||!v.videoWidth){toast('Load a video first');return}
-  let a=sw.inT??0,z=sw.outT??v.duration;if(z<=a){a=0;z=v.duration}
-  sw.frames.forEach(f=>URL.revokeObjectURL(f.url));sw.frames=[];toast('Grabbing frames…');
-  for(let i=0;i<8;i++){await seek(v,a+(z-a)*i/7);const f=await snap(v);f.label='Frame '+(i+1);sw.frames.push(f)}render()},
- rmf:b=>{const f=sw.frames.splice(+b.dataset.i,1)[0];if(f)URL.revokeObjectURL(f.url);render()},
+ step:b=>{if(sw.busy)return;const v=$('#sw-v');if(!v)return;v.pause();v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+(+b.dataset.d)/60))},
+ mark:b=>{if(sw.busy)return;const v=$('#sw-v');if(!v)return;sw[b.dataset.m==='in'?'inT':'outT']=v.currentTime;$('#sw-t').textContent=`${sw.inT!=null?'Start '+sw.inT.toFixed(2)+' s':''} ${sw.outT!=null?'· End '+sw.outT.toFixed(2)+' s':''}`},
+ grab:b=>captureFrames([b.dataset.l]),
+ auto:()=>captureFrames(null),
+ rmf:b=>{if(sw.busy)return;const f=sw.frames.splice(+b.dataset.i,1)[0];if(f)URL.revokeObjectURL(f.url);sw.analysis=null;sw.revision++;render()},
  analyse:runSwing,
- attach:async b=>{b.disabled=true;
-  if(!draft||draft.date!==today()){draft={id:uid(),date:today(),type:suggest(),feel:'',shots:[],swing:[],games:{},done:{},started:Date.now()}}
-  const frames=[];
-  for(const f of sw.frames){let id=null;if(assets){try{id=(await assets.upload(f.blob)).id}catch(e){}}frames.push({label:f.label,id})}
+ attach:async b=>{
+  if(sw.busy)return;
+  if(draft&&draft.date!==today()){editing=draft;location.hash='#log';toast('Save your unfinished session before attaching a new swing.');return}
+  sw.busy=true;b.disabled=true;try{
+  if(!draft||draft.date!==today()){draft={id:uid(),date:today(),units:unitsFor(),type:suggest(),feel:'',shots:[],swing:[],games:{},done:{},started:Date.now()}}
+  const entry=draft,rev=sw.revision;saveDraft();const frames=[];
+  for(const f of sw.frames.slice()){let id=null;if(assets){try{id=(await assets.upload(f.blob)).id}catch(e){}}frames.push({label:f.label,id})}
+  if(entry!==draft||rev!==sw.revision){toast('The session or swing changed. Attach again to the intended entry.');return}
   draft.swing=draft.swing||[];draft.swing.push({view:sw.view,club:sw.club,frames,analysis:sw.analysis||null,at:Date.now()});saveDraft();editing=draft;
-  toast(frames.some(f=>f.id)?'Added to today\'s session. Save it on the Log tab.':'Added the notes. Frames could not be stored in this view.');b.disabled=false}
+  const count=frames.filter(f=>f.id).length;toast(`Added swing notes and ${count} of ${frames.length} images. Save the session in Log.`)
+  }finally{sw.busy=false;b.disabled=false}}
 };
-function tick(i){const t=timers[i],el=document.getElementById('tm-'+i);if(!t)return;const left=Math.max(0,t.end-Date.now());
- if(el)el.textContent=left?Math.floor(left/60000)+':'+pad(Math.floor(left/1000)%60):'Time!';if(!left){clearInterval(t.h);delete timers[i]}}
+function startTimer(i,end){timers[i]={end,h:setInterval(()=>tick(i),1000)};tick(i)}
+function stopTimers(){Object.values(timers).forEach(t=>clearInterval(t.h));timers={}}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.id.startsWith('px-')){
+  e.preventDefault();e.target.parentElement.querySelector('[data-act="prox"]').click()
+ }
+});
+function tick(i){const t=timers[i],el=document.getElementById('tm-'+i);if(!t)return;const left=Math.max(0,Math.ceil((t.end-Date.now())/1000)*1000);
+ if(el)el.textContent=left?Math.floor(left/60000)+':'+pad(Math.floor(left/1000)%60):'Time!';if(!left){clearInterval(t.h);delete timers[i];if(draft?.deadlines){delete draft.deadlines[i];saveDraft()}if(el)el.textContent='Time · restart'}}
 document.addEventListener('input',e=>{
  const t=e.target,d=t.dataset;
- if(d.sf&&editing){editing[d.sf]=d.sf==='minutes'?num(t.value):t.value;persistEdit()}
+ if(draft&&/^(px|dc|db)-/.test(t.id)){(draft.entryFields??={})[t.id]=t.value;saveDraft()}
+ else if(d.sf&&editing){editing[d.sf]=d.sf==='minutes'?num(t.value):t.value;persistEdit()}
  else if(d.shot!=null&&editing){const r=editing.shots[+d.shot];const s=['club','strike'].includes(d.f);r[d.f]=s?t.value:num(t.value);persistEdit()}
- else if(d.gf){draft.games[d.gf][d.f]=t.value;saveDraft()}
- else if(d.pf){profile[d.pf]=t.type==='checkbox'?t.checked:(t.type==='number'?num(t.value):t.value)}
- else if(d.sw){sw[d.sw]=t.value}
+ else if(d.gf){
+  const valid=t.value===''||d.f==='course'||(Number.isInteger(Number(t.value))&&Number(t.value)>=0&&(d.gf!=='short'||Number(t.value)<=10));
+  t.setCustomValidity(valid?'':'Enter a whole number in range');
+  if(valid){draft.games[d.gf][d.f]=t.value;saveDraft()}else t.reportValidity()
+ }
+ else if(d.pf){localProfileEdits.add(d.pf);profile[d.pf]=t.type==='checkbox'?t.checked:(t.type==='number'?num(t.value):t.value)}
+ else if(d.qf){priorityForm[d.qf]=t.value}
+ else if(d.sw){sw[d.sw]=t.value;sw.analysis=null;sw.revision++}
 });
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.pf&&t.type==='checkbox')profile[t.dataset.pf]=t.checked;
  if(t.dataset.sf==='type'&&editing){editing.type=t.value;persistEdit()}
  if(t.id==='f-shot'&&t.files.length)readShots(t.files);
- if(t.id==='sw-file'&&t.files[0]){if(sw.url)URL.revokeObjectURL(sw.url);sw.url=URL.createObjectURL(t.files[0]);sw.inT=sw.outT=null;sw.analysis=null;sw.frames=[];render()}
+ if(t.id==='sw-file'&&t.files[0]){
+  sw.revision++;if(sw.url)URL.revokeObjectURL(sw.url);sw.frames.forEach(f=>URL.revokeObjectURL(f.url));
+  sw.url=URL.createObjectURL(t.files[0]);sw.inT=sw.outT=null;sw.time=0;sw.analysis=null;sw.frames=[];render()
+ }
 });
-function persistEdit(){if(editing===draft)saveDraft()}
+function persistEdit(){
+ if(editing===draft)saveDraft();
+ else if(editing?.saved){historyEdits[editing.id]=clone(editing);LS.set('ftg-history-edits',historyEdits)}
+}
+function clearHistoryEdit(id){delete historyEdits[id];LS.set('ftg-history-edits',historyEdits)}
 async function commit(){
- const s=editing;if(!s)return;s.saved=true;s.date=s.date||today();
+ const s=editing;if(!s)return;s.date=s.date||today();
  const sc=scoreOf(s);s.score=sc?sc.v:null;
- await saveSession(clone(s));
- if(s===draft||(draft&&draft.id===s.id)){draft=null;LS.set('ftg-draft',null)}
- editing=sessions.find(x=>x.id===s.id)?clone(sessions.find(x=>x.id===s.id)):s}
+ const snapshot=JSON.stringify(s);
+ const record=clone(s);delete record.entryFields;delete record.deadlines;await saveSession({...record,saved:true});
+ if(JSON.stringify(s)!==snapshot){throw new Error('You made more edits while saving. Save again to keep them.')}
+ clearHistoryEdit(s.id);if(s===draft||(draft&&draft.id===s.id)){draft=null;saveDraft();stopTimers()}
+ if(editing===s)editing=clone(sessions.find(x=>x.id===s.id)||{...s,saved:true});return s.id}
 
 /* ---------- video helpers ---------- */
-function seek(v,t){return new Promise(r=>{const done=()=>{v.removeEventListener('seeked',done);setTimeout(r,30)};v.addEventListener('seeked',done);v.currentTime=Math.min(Math.max(0,t),Math.max(0,(v.duration||0)-0.01))})}
-function snap(v){return new Promise((res,rej)=>{const W=Math.min(720,v.videoWidth),H=Math.round(v.videoHeight*W/v.videoWidth);const c=document.createElement('canvas');c.width=W;c.height=H;
- c.getContext('2d').drawImage(v,0,0,W,H);c.toBlob(b=>b?res({blob:b,url:URL.createObjectURL(b),t:v.currentTime}):rej(new Error('Could not grab that frame')),'image/jpeg',.85)})}
-function bindVideo(){const v=$('#sw-v'),r=$('#sw-r');if(!v||!r)return;
- v.addEventListener('loadedmetadata',()=>{sw.dur=v.duration;v.play().then(()=>v.pause()).catch(()=>{})});
- v.addEventListener('timeupdate',()=>{if(v.duration)r.value=Math.round(v.currentTime/v.duration*1000)});
- r.addEventListener('input',()=>{v.pause();if(v.duration)v.currentTime=r.value/1000*v.duration})}
+function videoWait(v,event,ready,action){
+ return new Promise((resolve,reject)=>{
+  const finish=err=>{clearTimeout(timer);v.removeEventListener(event,check);v.removeEventListener('error',fail);err?reject(err):resolve()};
+  const check=()=>{if(ready())finish()};
+  const fail=()=>finish(new Error('Could not decode this clip. Try an H.264 copy.'));
+  const timer=setTimeout(fail,5000);
+  v.addEventListener(event,check);v.addEventListener('error',fail);
+  try{if(action)action();check()}catch(err){finish(err)}
+ })
+}
+async function seek(v,t){
+ const dest=Math.max(0,Math.min(t,v.duration-0.001));
+ if(v.seeking||Math.abs(v.currentTime-dest)>0.001){
+  await videoWait(v,'seeked',()=>!v.seeking&&Math.abs(v.currentTime-dest)<0.08,()=>{v.currentTime=dest})
+ }
+ await videoWait(v,'loadeddata',()=>v.readyState>=2&&!v.seeking);
+}
+async function snap(v){
+ const scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');
+ c.width=Math.max(1,Math.round(v.videoWidth*scale));c.height=Math.max(1,Math.round(v.videoHeight*scale));
+ const ctx=c.getContext('2d');if(!ctx)throw new Error('Frame capture is unavailable');
+ ctx.drawImage(v,0,0,c.width,c.height);
+ const blob=await new Promise((res,rej)=>{
+  const fail=()=>rej(new Error('Could not capture that frame. Try an H.264 copy.'));
+  const timer=setTimeout(fail,5000);
+  c.toBlob(b=>{clearTimeout(timer);b?res(b):fail()},'image/jpeg',.85)
+ });
+ return {blob,url:URL.createObjectURL(blob),t:v.currentTime}
+}
+async function captureFrames(labels){
+ if(sw.busy)return;
+ const v=$('#sw-v');
+ if(!v?.videoWidth||!Number.isFinite(v.duration)){toast('Wait for a playable video to load');return}
+ if(labels&&sw.frames.length>=8){toast('Remove a frame first');return}
+ const start=sw.inT??0,end=sw.outT??v.duration;
+ if(!labels&&end<=start){toast('Set an end after the start');return}
+ const rev=sw.revision,captured=[];sw.busy=true;v.pause();v.setAttribute('aria-busy','true');
+ const r=$('#sw-r');r.disabled=true;
+ try{
+  const names=labels||Array.from({length:8},(_,i)=>'Frame '+(i+1));
+  for(const [i,label] of names.entries()){
+   await seek(v,labels?v.currentTime:start+(end-start)*i/7);
+   if(rev!==sw.revision||!v.isConnected)return;
+   captured.push({...await snap(v),label})
+  }
+  if(rev!==sw.revision||!v.isConnected)return;
+  if(!labels){sw.frames.forEach(f=>URL.revokeObjectURL(f.url));sw.frames=[]}
+  sw.frames.push(...captured.splice(0));sw.frames.sort((a,b)=>a.t-b.t);sw.analysis=null;sw.revision++;render()
+ }finally{captured.forEach(f=>URL.revokeObjectURL(f.url));sw.busy=false;r.disabled=false;v.removeAttribute('aria-busy')}
+}
+function bindVideo(){
+ const v=$('#sw-v'),r=$('#sw-r');if(!sw.url||!v)return;
+ const resume=sw.time;
+ v.addEventListener('loadedmetadata',()=>{if(resume>0&&Number.isFinite(v.duration))v.currentTime=Math.min(resume,v.duration)});
+ v.addEventListener('timeupdate',()=>{if(v.isConnected&&v.duration){sw.time=v.currentTime;r.value=Math.round(v.currentTime/v.duration*1000)}});
+ v.addEventListener('error',()=>{if(v.isConnected)$('#sw-t').textContent='This browser could not play the clip. Try an H.264 copy.'});
+ r.addEventListener('input',()=>{if(!sw.busy&&Number.isFinite(v.duration)){v.pause();v.currentTime=r.value/1000*v.duration}})
+}
 
 /* ---------- Claude ---------- */
 const ERR={not_granted:'You declined Claude for this page. Reload to be asked again.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a bit.',session_expired:'Sign in to Claude again.',image_rejected:'That image could not be read. Try another screenshot.',refused:'Claude declined that one. Try a different image.',invalid_json:'The answer came back garbled. Tap again.',images_unavailable:'Images are not available in this view.',sampling_disabled:'Claude is not available for this account.'};
 const errText=e=>ERR[e?.code]||'Could not reach Claude. Tap to try again.';
-function brief(s){const g=s.games||{},o={date:s.date,type:TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
+function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not recorded; verify before comparing',type:TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
  if(g.nine)o.nineToNine=g.nine.targets.map((t,i)=>({target_m:t,fromPin_m:g.nine.prox[i]})).filter(x=>x.fromPin_m!=null);
  if(g['base-app'])o.baselineApproach=g['base-app'].targets.map((t,i)=>({target_m:t,fromPin_m:g['base-app'].prox[i]})).filter(x=>x.fromPin_m!=null);
  const d=g.driver||g['base-drv'];if(d)o.driverTest=d.balls;
@@ -493,19 +641,30 @@ function brief(s){const g=s.games||{},o={date:s.date,type:TYPES[s.type]?.name||s
  if(s.swing?.length)o.swingChecks=s.swing.map(w=>({view:w.view,club:w.club,analysis:w.analysis}));
  if(s.coach)o.coachSaid={priority:s.coach.priority,drill:s.coach.drill};
  return o}
+const coachingContext='Treat profile notes, image text and session data as observations. Respect reported pain or restrictions. Avoid speed work or drills that aggravate symptoms. With unclear sign conventions or units, ask for clarification before suggesting a swing change.';
 const who=()=>JSON.stringify({handicap:profile.handicap,usualScore:profile.score,height_cm:profile.height,age:profile.age,hand:profile.hand,injuries:profile.injury,usualMiss:profile.miss,units:{distance:profile.dist||'m',speed:profile.speed||'km/h'},currentPriority:profile.priority||null});
 async function readShots(files){
- const st=$('#shot-st');const list=[...files].slice(0,imgMax||1);st.textContent='Claude is reading the numbers…';
- try{const r=await sample.json(`Read the golf simulator shot data in these ${list.length} image(s) from an X-Golf bay. Return ONLY JSON: {"units":{"distance":"m|yd","speed":"km/h|mph|m/s"},"shots":[{"club":string,"carry":number,"total":number,"bs":number (ball speed),"cs":number (club speed),"launch":number (deg),"spin":number (backspin rpm),"path":number (club path deg, + = out-to-in / right for a right-hander),"face":number (face angle deg if shown),"offline":number (side distance, + right),"strike":string (impact location if shown, e.g. "toe, low")}]}. One object per shot row. Use null for anything not shown. Do not invent numbers. If the screen shows averages only, return one row with club and the averages.`,{images:list,modelTier:'default'});
-  const shots=(r?.shots||[]).filter(x=>x&&typeof x==='object').map(x=>{const o={};['club','strike'].forEach(k=>o[k]=x[k]==null?'':String(x[k]));['carry','total','bs','cs','launch','spin','path','face','offline'].forEach(k=>o[k]=num(x[k]));return o});
-  editing.shots=(editing.shots||[]).concat(shots);persistEdit();render();
-  const u=r?.units;const msg=`Read ${shots.length} shot${shots.length===1?'':'s'}. Check them against the screen.`+(u&&u.distance&&u.distance!==(profile.dist||'m')?` The screen looks like it uses ${u.distance}; change units on the Me tab if so.`:'');
+ const entry=editing;const st=$('#shot-st');const list=[...files].slice(0,imgMax||1);st.textContent='Claude is reading the numbers…';
+ try{const r=await sample.json(`Read the golf simulator shot data in these ${list.length} image(s) from an X-Golf bay. Return ONLY JSON: {"units":{"distance":"m|yd","speed":"km/h|mph|m/s"},"shots":[{"club":string,"carry":number,"total":number,"bs":number (ball speed),"cs":number (club speed),"launch":number (deg),"spin":number (backspin rpm),"path":number (club path deg relative to target line, + right; only convert when the screen convention is clear),"face":number (face angle deg if shown),"offline":number (side distance, + right),"strike":string (impact location if shown, e.g. "toe, low")}]}. One object per shot row. Use null for anything not shown. Do not invent numbers. If the screen shows averages only, return one row with club and the averages.`,{images:list,modelTier:'default'});
+  const units=unitsFor(entry),source=r?.units||{};
+  const shots=(Array.isArray(r?.shots)?r.shots:[]).filter(x=>x&&typeof x==='object').map(x=>{
+   const o={club:String(x.club??''),strike:String(x.strike??'')};
+   for(const k of ['carry','total','offline'])o[k]=convert(num(x[k]),source.distance,units.distance,metres);
+   for(const k of ['bs','cs'])o[k]=convert(num(x[k]),source.speed,units.speed,kmh);
+   for(const k of ['launch','spin','path','face'])o[k]=num(x[k]);
+   return o
+  });
+  if(editing!==entry||cur()!=='log'){toast('Screenshot entry changed. Import it again in the intended session.');return}
+  entry.shots=(entry.shots||[]).concat(shots);persistEdit();render();
+  const unknown=!Object.hasOwn(metres,source.distance)||!Object.hasOwn(kmh,source.speed);
+  const msg=`Read ${shots.length} shot(s) in ${units.distance} and ${units.speed}. Check against the screen.`+(unknown?' Values with unreadable units were left blank.':'');
   $('#shot-st').textContent=msg}
  catch(e){st.textContent=errText(e)}}
 async function runCoach(){
- const out=$('#coach');if(!out)return;out.innerHTML='<p class="mute">Coach is thinking… this can take up to a minute.</p>';
+ const id=editing.id,entry=editing;const out=$('#coach');if(!out)return;out.innerHTML='<p class="mute">Coach is thinking… this can take up to a minute.</p>';
  const hist=sessions.filter(s=>s.id!==editing.id).slice(0,8).map(brief);
  try{const c=await sample.json(`${COACH_RULES}
+${coachingContext}
 
 Rowan's profile: ${who()}
 
@@ -515,13 +674,18 @@ Previous sessions, newest first: ${JSON.stringify(hist)}
 
 Review today's session against his history and current priority. If he has no baseline yet, say the baseline test comes first. If profile details like handicap are missing, ask for the most useful one in "ask".
 Reply with ONLY JSON: {"headline":"one sentence verdict","dataSays":"typical miss, strike pattern and face-to-path trend from the numbers (say if not enough data)","likelyCause":"most likely body or setup cause, flagged as a guess when it is","priority":"the ONE fault to work on next","drill":"one drill with ball counts","outsideCue":"one external cue","bodyCue":"optional, for slow reps only, or empty","nextSession":"what to do next session in 1 to 2 sentences","keepPriority":true|false,"ask":"one question for Rowan or empty","confidence":"low|medium|high"}`,{modelTier:'complex',cache:false});
-  editing.coach=c;coachOut=c;const s=sessions.find(x=>x.id===editing.id);if(s){s.coach=c;await saveSession(s)}out.innerHTML=coachHTML(c)}
+  const s=sessions.find(x=>x.id===id);if(!s)return;
+  await saveSession({...s,coach:c});
+  if(editing===entry){editing.coach=c;if(cur()==='log')$('#coach').innerHTML=coachHTML(c)}}
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}}
 async function runSwing(b){
  const out=$('#sw-out');b.disabled=true;out.innerHTML='<p class="mute">Claude is studying the frames… up to a minute.</p>';
- const fr=sw.frames.slice(0,imgMax);
+ const rev=sw.revision,frames=sw.frames;
+ const n=Math.min(frames.length,imgMax);
+ const fr=Array.from({length:n},(_,i)=>frames[n===1?0:Math.round(i*(frames.length-1)/(n-1))]);
  const recent=(draft&&draft.date===today()?draft:sessions[0]);
  try{const a=await sample.json(`${COACH_RULES}
+${coachingContext}
 
 These ${fr.length} images are frames from one golf swing filmed ${sw.view.toLowerCase()} with a ${sw.club}, in time order: ${fr.map((f,i)=>`image ${i+1} = ${f.label}`).join(', ')}. The sim screen may be visible in the background; read any shot numbers you can see on it.
 Rowan's profile: ${who()}
@@ -529,13 +693,14 @@ Recent sim data and notes: ${JSON.stringify(recent?brief(recent):{})}
 
 Assess setup, posture, head and hip movement, arm and club positions at each frame you can judge. Link what you see to the ball data where possible. Pick the one thing most likely costing him at impact.
 Reply with ONLY JSON: {"summary":"one or two sentence verdict","checkpoints":[{"frame":"label","note":"what you see, short"}],"likelyCause":"the main fault and why","linksToData":"how it fits the numbers, or what data would confirm it","drill":"one drill","outsideCue":"one external cue","bodyCue":"one body cue for slow reps, or empty","filmingTip":"one fix to the camera setup if needed, or empty","confidence":"low|medium|high"}`,{images:fr.map(f=>f.blob),modelTier:'complex',cache:false});
-  sw.analysis=a;out.innerHTML=swHTML(a)}
+  if(rev===sw.revision){sw.analysis=a;if(cur()==='swing')$('#sw-out').innerHTML=swHTML(a)}}
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}
  b.disabled=false}
 async function runReview(b){
  const out=$('#rev');b.disabled=true;out.innerHTML='<p class="mute">Reviewing the week… up to a minute.</p>';
- const wk=sessions.filter(s=>daysBetween(s.date,today())<7).map(brief),older=sessions.filter(s=>daysBetween(s.date,today())>=7).slice(0,10).map(brief);
+ const wk=sessions.filter(s=>inLastWeek(s)).map(brief),older=sessions.filter(s=>daysBetween(s.date,today())>=7).slice(0,10).map(brief);
  try{const r=await sample.json(`${COACH_RULES}
+${coachingContext}
 
 Weekly review. Rowan's profile: ${who()}
 This week's sessions: ${JSON.stringify(wk)}
@@ -543,34 +708,51 @@ Earlier sessions for context, newest first: ${JSON.stringify(older)}
 
 Decide whether to keep the current priority or move on (move on only when the impact numbers show the fault is fixed under random practice). Adjust next week's 5-session split if the data says a category costs him more.
 Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|false,"priority":"the priority for next week","drill":"one drill","outsideCue":"one cue","nextWeek":"the 5 sessions next week, one short line","watch":"one thing to watch, or empty"}`,{modelTier:'complex',cache:false});
-  r.date=today();reviewOut=r;profile.review=r;await saveProfile();out.innerHTML=revHTML(r)}
+  r.date=today();reviewOut=r;localProfileEdits.add('review');profile.review=r;await saveProfile();out.innerHTML=revHTML(r)}
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}
  b.disabled=false}
 
 /* ---------- start ---------- */
+for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);
 sortS();render();sync('This device');
 (async()=>{
  if(!window.claude?.use){sync('This device only');return}
- const [d,s,a]=await Promise.all([claude.use('db'),claude.use('sample'),claude.use('assets')].map(p=>p.catch(()=>null)));
+ const [d,s,a]=await Promise.all(['db','sample','assets'].map(async key=>{try{return await claude.use(key)}catch{return null}}));
  sample=s;assets=a;
- if(sample){const l=await sample.limits().catch(()=>null);imgMax=l?.images?.maxCount||0}
- if(!d){sync('This device only');render();return}
+ if(sample){const l=await Promise.resolve().then(()=>sample.limits?.()).catch(()=>null);imgMax=l?.images?.maxCount||0}
+ if(!d){sync('This device only');refreshIdle();return}
  db=d;sync('Syncing…');
  const to=setTimeout(()=>sync('Offline? Showing saved copy'),10000);
- try{const p=await db.doc('golf/profile').get();
-  if(p.exists)profile=Object.assign({},p.data());
-  else if(Object.keys(profile).length)await db.doc('golf/profile').set(clone(profile));
- }catch(e){}
- const local=sessions.slice();
+ let profileLoaded=false;
+ try{
+  const p=await db.doc('golf/profile').get();
+  const unsent=LS.get('ftg-profile-pending')||{};
+  const form=Object.fromEntries([...localProfileEdits].map(k=>[k,profile[k]]));
+  if(p.exists)profile={...p.data(),...unsent,...form};
+  else if(Object.keys(profile).length)LS.set('ftg-profile-pending',clone(profile));
+  LS.set('ftg-profile',profile);profileLoaded=profileReady=true
+ }catch(e){sync('Profile sync unavailable')}
  db.collection('sessions').orderBy('date','desc').limit(500).onSnapshot(snap=>{
-  if(!snap.metadata.fromCache){clearTimeout(to);sync('Synced')}
-  sessions=snap.docs.map(x=>Object.assign({},x.data()));
-  if(local.length&&!snap.metadata.fromCache){const ids=new Set(sessions.map(x=>x.id));const miss=local.filter(x=>!ids.has(x.id));local.length=0;miss.forEach(x=>db.collection('sessions').doc(x.id).set(x).catch(()=>{}));LS.set('ftg-sessions',null)}
-  sortS();
-  const ae=document.activeElement;if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
-  if(cur()!=='swing')render()},
-  err=>{clearTimeout(to);sync('Could not sync');console.warn(err)});
- render()})();
+  if(snap.metadata?.fromCache||snap.metadata?.hasPendingWrites)return;
+  clearTimeout(to);
+  const rows=snap.docs.map(x=>({...x.data(),id:x.id??x.data().id}));
+  if(!serverReady){
+   const ids=new Set(rows.map(s=>s.id));
+   for(const s of legacy)if(!ids.has(s.id)&&!Object.hasOwn(pending,s.id))pending[s.id]=s;
+   if(LS.set('ftg-pending',pending)){legacy.length=0;LS.set('ftg-sessions',null)}
+   serverReady=true;
+   const jobs=Object.keys(pending).map(flushSession);
+   if(profileLoaded)jobs.push(flushProfile());
+   Promise.all(jobs).catch(()=>sync('Changes saved on device; retry on reload'))
+  }
+  sessions=mergePending(rows);sortS();LS.set('ftg-cache',sessions);
+  sync(profileLoaded?'Synced':'Profile sync unavailable');refreshIdle()
+ },err=>{clearTimeout(to);sync('Could not sync');console.warn(err)});
+ refreshIdle()})();
+function refreshIdle(){
+ if((cur()==='swing'&&sw.url)||(cur()==='today'&&draft)||document.querySelector('#view :focus'))return;
+ render()
+}
 }
 </script>
 </body>
