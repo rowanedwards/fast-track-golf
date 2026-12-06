@@ -370,7 +370,7 @@ function vLog(){
  <div style="display:flex;gap:6px;flex:none"><button class="sm" data-act="open" data-id="${esc(s.id)}">Open</button><button class="sm" data-act="del" data-id="${esc(s.id)}">${delArm===s.id?'Sure?':'Delete'}</button></div></li>`}).join('')}</ul>`:'<p class="mute">No sessions yet. Your first will be the baseline test.</p>'}</div>`}
 
 /* swing */
-const sw={mode:'setup',track:null,outcome:'',url:null,view:'Down the line',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,time:0,revision:0,busy:false};
+const sw={mode:'quick',track:null,outcome:'',url:null,view:'Down the line',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,time:0,revision:0,busy:false};
 const st={view:'Face on',grp:'iron',img:null,P:null,W:0,H:0,ball:null,over:null,msg:'',ask:null,revision:0};
 
 /* ---------- body tracking (Google MediaPipe Pose, shipped with the app) ---------- */
@@ -506,9 +506,104 @@ function trackHTML(){
  <p>Biggest head shift ${mx('headSide')?.toFixed(0)}% sideways and ${mx('headDown')?.toFixed(0)}% up or down. Biggest hip shift ${mx('hips')?.toFixed(0)}%.${!face&&ok.length>1?` Torso tilt went from ${s0.toFixed(0)}° to ${ok[ok.length-1].spine.toFixed(0)}°.`:''}</p>
  <small>Measured on a 2D phone video, so treat a few % as noise. Compare against your own good swings over time.</small>`}
 
+/* quick check: one clip in, key frames found from the skeleton, one fix out */
+const qk={busy:false,step:'',res:null,fix:null,err:''};
+function loadClip(file){return new Promise((res,rej)=>{
+ const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';
+ v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0';document.body.appendChild(v);
+ const to=setTimeout(()=>rej(new Error('The video did not load. Try a shorter clip.')),15000);
+ v.addEventListener('loadeddata',()=>{clearTimeout(to);v.play().then(()=>v.pause()).catch(()=>{}).finally(()=>res(v))},{once:true});
+ v.addEventListener('error',()=>{clearTimeout(to);rej(new Error('This video format could not be read here.'))},{once:true});
+ v.src=URL.createObjectURL(file)})}
+async function grabAt(v,t){await seek(v,t);const c=await toCanvas(v);return c}
+function handsY(P){const w=[15,16].filter(i=>P[i].v>.3);return w.length?w.reduce((a,i)=>a+P[i].y,0)/w.length:null}
+async function runQuick(file){
+ if(qk.busy)return;qk.busy=true;sw.revision=(sw.revision||0)+1;sw.analysis=null;qk.res=null;qk.fix=null;qk.err='';
+ const say=t=>{qk.step=t;const el=$('#qk-step');if(el)el.textContent=t};render();
+ let v;
+ try{
+  v=await loadClip(file);const D=v.duration;if(!(D>0))throw new Error('Could not read the clip length.');
+  await getPose(say);
+  // 1. coarse scan across the clip
+  const N=Math.min(36,Math.max(16,Math.round(D*8))),scan=[];
+  for(let i=0;i<N;i++){say(`Finding your swing… ${Math.round(i/N*100)}%`);const t=D*i/(N-1);const c=await grabAt(v,t);const P=await detect(c,()=>{});scan.push({t,P,y:P?handsY(P):null,c})}
+  const ok=scan.filter(s=>s.y!=null);if(ok.length<4)throw new Error('Could not see you clearly. Film the whole body in good light, then try again.');
+  // top = hands highest; address = lowest hands before top (earliest still point); impact = lowest hands after top; finish = last
+  const top=ok.reduce((a,b)=>b.y<a.y?b:a);
+  const pre=ok.filter(s=>s.t<top.t),post=ok.filter(s=>s.t>top.t);
+  if(!pre.length||!post.length)throw new Error('The clip should start before you take the club back and end after the finish.');
+  const maxPre=Math.max(...pre.map(s=>s.y)),addr=pre.find(s=>s.y>=maxPre-(maxPre-top.y)*.08)||pre[0];
+  const imp0=post.reduce((a,b)=>b.y>a.y?b:a);const fin=post[post.length-1];
+  // 2. refine impact: finer look around the coarse estimate
+  const dt=D/(N-1);let imp=imp0;
+  for(let k=-2;k<=2;k++){if(!k)continue;const t=imp0.t+k*dt/3;if(t<=top.t||t>=D)continue;say('Pinning down impact…');const c=await grabAt(v,t);const P=await detect(c,()=>{});const y=P?handsY(P):null;if(y!=null&&y>imp.y)imp={t,P,y,c}}
+  const near=(t)=>ok.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
+  const keys=[['Address',addr],['Takeaway',near((addr.t+top.t)/2)],['Top',top],['Delivery',near((top.t+imp.t)/2)],['Impact',imp],['Finish',fin]];
+  // 3. frames with skeletons
+  sw.frames.forEach(f=>{URL.revokeObjectURL(f.url);if(f.ov)URL.revokeObjectURL(f.ov)});sw.frames=[];
+  for(const [label,s] of keys){const raw=await new Promise(r=>s.c.toBlob(r,'image/jpeg',.85));
+   const o=document.createElement('canvas');o.width=s.c.width;o.height=s.c.height;o.getContext('2d').drawImage(s.c,0,0);if(s.P)drawPose(o,s.P);
+   const ob=await new Promise(r=>o.toBlob(r,'image/jpeg',.85));sw.frames.push({label,blob:raw,url:URL.createObjectURL(raw),ov:URL.createObjectURL(ob),t:s.t,P:s.P})}
+  // 4. numbers
+  const P0=addr.P,hp0=mid(P0[23],P0[24]),shw=Math.hypot(mid(P0[11],P0[12]).x-hp0.x,mid(P0[11],P0[12]).y-hp0.y)||1,dir=1;
+  sw.track=sw.frames.map(f=>{const P=f.P;if(!P)return{label:f.label,miss:true};const hp=mid(P[23],P[24]),sh=mid(P[11],P[12]);
+   return{label:f.label,headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
+  const grp=grpOf(sw.club),m=setupMetrics(P0,sw.view,null),ref=(profile.setupRef||{})[sw.view+'|'+grp];
+  const tol=k=>GUIDE[k].u==='°'?4:GUIDE[k].u==='×'?0.12:8;
+  const setupIssues=Object.keys(GUIDE).filter(k=>m[k]!=null).map(k=>{const d=ref&&ref.m&&ref.m[k]!=null?m[k]-ref.m[k]:null;return{k,n:GUIDE[k].n,v:m[k],d,off:d!=null&&Math.abs(d)>tol(k)}});
+  sw.trackUnit='torso';qk.res={view:sw.view,club:sw.club,grp,m,ref,setupIssues,tempo:(top.t-addr.t)/Math.max(.001,imp.t-top.t),at:Date.now()};
+  say('');render();
+  // 5. one fix from Claude
+  if(sample&&imgMax)await quickFix();
+ }catch(e){console.error(e);qk.err=e?.message||String(e);say('')}
+ finally{if(v){URL.revokeObjectURL(v.src);v.remove()}qk.busy=false;render()}}
+async function quickFix(){
+ const r=qk.res;if(!r)return;qk.fix={loading:true};render();
+ const recent=(draft&&draft.date===today()?draft:sessions[0]);
+ const fr=sw.frames.slice(0,imgMax);
+ try{const a=await sample.json(`${COACH_RULES}
+
+Rowan is at the simulator between shots and wants ONE thing to change on the next ball. These ${fr.length} images are his last swing filmed ${r.view.toLowerCase()} with a ${r.club}, with a tracked skeleton drawn on: ${fr.map((f,i)=>`image ${i+1} = ${f.label}`).join(', ')}. The sim screen may be visible; read the shot numbers on it if you can.
+Address measurements (2D estimates, no universal target ranges; compare with his reference if given): ${JSON.stringify(Object.fromEntries(Object.entries(r.m).filter(([k])=>GUIDE[k]).map(([k,v])=>[GUIDE[k].n,Math.round(v*10)/10])))}${r.ref?' | his saved reference setup: '+JSON.stringify(r.ref.m):''}
+Movement vs address (% of torso length, image left/right sign is arbitrary; spine tilt in degrees): ${JSON.stringify(sw.track.map(t=>t.miss?{frame:t.label}:{frame:t.label,headSide:Math.round(t.headSide),headDown:Math.round(t.headDown),hips:Math.round(t.hips),spine:Math.round(t.spine)}))}
+Backswing to downswing time ratio: ${r.tempo.toFixed(1)} (tour players are around 3).
+Current priority: ${JSON.stringify(profile.priority||null)}. Recent sim data: ${JSON.stringify(recent?brief(recent):{})}
+Pick the single change most likely to improve the next strike. If the current priority still applies, stick with it. Ignore movements of a few % (camera noise).
+Reply with ONLY JSON: {"fix":"the one change, max 12 words","why":"one sentence linking it to what you saw","cue":"an outside cue to think about over the ball, max 8 words","drill":"one rehearsal to do before the next ball, max 20 words","good":"one thing that looked good, max 12 words","confidence":"low|medium|high"}`,{images:fr.map(f=>f.blob),modelTier:'default',cache:false});
+  qk.fix=a;sw.analysis={summary:a.fix+'. '+(a.why||''),drill:a.drill,outsideCue:a.cue,confidence:a.confidence}}
+ catch(e){qk.fix={err:errText(e)}}
+ render()}
+function quickHTML(){
+ const r=qk.res,f=qk.fix;
+ const top=`<div class="card hero"><h2 style="margin:0 0 6px">Check my last swing</h2><p class="mute">Film with the phone's camera, walk over, tap the button and pick the clip. The app finds address, top and impact, tracks your skeleton and gives you one fix.</p>
+ <div class="chips" style="margin-top:8px">${['Down the line','Face on'].map(v=>`<button class="sm" data-act="qkview" data-v="${v}" style="${sw.view===v?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.view===v}">${v}</button>`).join('')}</div>
+ <div class="chips" style="margin-top:8px">${['Driver','7 iron','Wedge'].map(c=>`<button class="sm" data-act="qkclub" data-c="${c}" style="${sw.club===c?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.club===c}">${c}</button>`).join('')}</div>
+ <div class="btns"><label class="btn pri" for="qk-file" style="margin:0;display:inline-flex;align-items:center;background:var(--flag);border-color:var(--flag);color:#fff;font-size:18px;min-height:56px;padding:12px 22px">${qk.busy?'Working…':'Check my last swing'}</label><input id="qk-file" type="file" accept="video/*" hidden ${qk.busy?'disabled':''}></div>
+ <p id="qk-step" style="margin-top:8px;font-weight:600">${esc(qk.step)}</p>${qk.err?`<p style="color:#ffd2cf">${esc(qk.err)}</p>`:''}</div>`;
+ if(!r)return top+`<p class="mute">Tip: one swing per clip, whole body and feet in frame, slow motion on. The first check downloads the body tracker (about 25 MB).</p>`;
+ const fixCard=f?f.loading?`<div class="card"><h2>Your fix</h2><p class="mute">Claude is looking at the swing… about 20 to 40 seconds.</p></div>`
+  :f.err?`<div class="card"><h2>Your fix</h2><p class="warn">${esc(f.err)}</p><div class="btns"><button data-act="qkfix">Try again</button></div></div>`
+  :`<div class="card" style="border:2px solid var(--flag)"><small>Next ball, change one thing</small><h1 style="margin:6px 0">${esc(f.fix)}</h1><p>${esc(f.why||'')}</p>
+   <p class="prio" style="margin-top:10px"><b>Think:</b> ${esc(f.cue||'')}</p><p><b>Rehearse first:</b> ${esc(f.drill||'')}</p>${f.good?`<p class="mute">Good: ${esc(f.good)}</p>`:''}
+   <small>Confidence: ${esc(f.confidence||'–')}</small><div class="btns"><button class="go sm" data-act="qkprio">Make this my priority</button><button class="sm" data-act="attach">Save to today's session</button></div></div>`
+  :(sample&&imgMax?`<div class="btns"><button class="pri" data-act="qkfix">Get my fix from Claude</button></div>`:'<p class="mute">Claude is not available in this view, so use the numbers below.</p>');
+ const t=sw.track||[],ok=t.filter(x=>!x.miss),mx=k=>ok.length?Math.max(...ok.slice(0,5).map(x=>Math.abs(x[k]))):0;
+ const sp=ok.length?ok.find(x=>x.label==='Impact')?.spine-ok[0].spine:null;
+ return top+fixCard+`<div class="card"><h2>What the skeleton shows</h2>
+ <div class="frames">${sw.frames.map(fr=>`<figure><img alt="${esc(fr.label)}" src="${fr.ov||fr.url}"><figcaption>${esc(fr.label)}</figcaption></figure>`).join('')}</div>
+ <div class="kpis" style="margin-top:12px"><div class="kpi"><small>Head moved</small><div class="num">${fx(mx('headSide'))}%</div><small>sideways, % of torso</small></div>
+ <div class="kpi"><small>Hip sway</small><div class="num">${fx(mx('hips'))}%</div><small>of torso length</small></div>
+ <div class="kpi"><small>Spine angle</small><div class="num">${sp==null||isNaN(sp)?'–':(sp>0?'+':'')+fx(sp)+'°'}</div><small>address to impact</small></div>
+ <div class="kpi"><small>Tempo</small><div class="num">${fx(r.tempo,1)}:1</div><small>back : down (tour ≈ 3)</small></div></div>
+ <h3 style="margin-top:14px">Setup at address</h3>${r.ref?`<p class="mute">Compared with your saved reference setup (${esc(fmtD(r.ref.date))}).</p>`:`<p class="mute">No reference saved for ${esc(r.view.toLowerCase())} with this club yet. When a swing strikes well, save that setup on the Setup tab.</p>`}
+ <ul class="list">${r.setupIssues.map(i=>`<li><div><b>${esc(i.n)}</b>${i.d!=null?`<br><small${i.off?' class="warn"':''}>${i.off?'Different from your reference by ':'Matches your reference, '}${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}${esc(GUIDE[i.k].u)}</small>`:''}</div><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}${esc(GUIDE[i.k].u==='°'?'°':'')}</span></li>`).join('')}</ul>
+ <small>2D phone video: treat a few % or degrees as noise. Tempo needs real-time or evenly slowed video.</small>
+ ${f&&f.fix?'':`<div class="btns"><button class="sm" data-act="attach">Save to today's session</button></div>`}</div>`}
+
 function vSwing(){
  const lab=['Address','Takeaway','Top','Transition','Delivery','Impact','Release','Finish'];
- const seg=`<div class="chips" style="margin-bottom:12px">${[['setup','Setup check'],['frames','Swing frames']].map(([k,l])=>`<button class="${sw.mode===k?'on':''}" data-act="swmode" data-m="${k}">${l}</button>`).join('')}</div>`;
+ const seg=`<div class="chips" style="margin-bottom:12px">${[['quick','Quick check'],['setup','Setup'],['frames','Frames']].map(([k,l])=>`<button class="${sw.mode===k?'on':''}" data-act="swmode" data-m="${k}">${l}</button>`).join('')}</div>`;
+ if(sw.mode==='quick')return seg+quickHTML();
  if(sw.mode==='setup')return seg+setupHTML()+trialHTML()+`<p class="mute">You can also check the address position from a swing video: load it under Swing frames, then tap Check my setup on this frame.</p>`;
  return seg+`<details class="card"><summary>How to film so Claude can read it</summary><p>Set the lens at hand height and mark the tripod spot. Down the line: behind the hands, parallel to the target line. Face on: opposite your hands, perpendicular to the target line. Include your feet and the full club arc. Photograph the sim numbers separately if needed. Slow motion on. One swing per clip is easiest.</p></details>
  <div class="card"><h2>Load a swing</h2>
@@ -659,6 +754,10 @@ const ACT={
  rmf:b=>{if(sw.busy)return;const f=sw.frames.splice(+b.dataset.i,1)[0];if(f)URL.revokeObjectURL(f.url);sw.track=null;sw.analysis=null;sw.revision++;render()},
  analyse:runSwing,
  swmode:b=>{sw.mode=b.dataset.m;render()},
+ qkview:b=>{sw.view=b.dataset.v;render()},
+ qkclub:b=>{sw.club=b.dataset.c;render()},
+ qkfix:quickFix,
+ qkprio:async()=>{const f=qk.fix;if(!f||!f.fix)return;profile.priority={fault:f.fix,drill:f.drill||'',outside:f.cue||'',body:'',since:today()};await saveProfile();toast('Priority updated. It shows on Today.')},
  stview:async b=>{st.view=b.dataset.v;st.ball=null;st.ask=null;if(st.img)await paintSetup();render()},
  stgrp:b=>{st.grp=b.dataset.g;st.ask=null;render()},
  stframe:async()=>{const v=$('#sw-v');if(!v||!v.videoWidth){toast('Load a video first');return}
@@ -713,6 +812,7 @@ document.addEventListener('change',e=>{
  if(t.dataset.sf==='type'&&editing){editing.type=t.value;persistEdit()}
  if(t.id==='f-shot'&&t.files.length)readShots(t.files);
  if(t.id==='st-file'&&t.files[0]){runSetup(t.files[0]);t.value=''}
+ if(t.id==='qk-file'&&t.files[0]){const f=t.files[0];t.value='';runQuick(f)}
  if(t.id==='sw-file'&&t.files[0]){
   sw.revision++;if(sw.url)URL.revokeObjectURL(sw.url);sw.frames.forEach(f=>URL.revokeObjectURL(f.url));
   if(sw.url)sw.outcome='';sw.url=URL.createObjectURL(t.files[0]);sw.inT=sw.outT=null;sw.track=null;sw.time=0;sw.analysis=null;sw.frames=[];render()

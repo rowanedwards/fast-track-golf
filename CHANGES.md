@@ -1,3 +1,6 @@
+# 6 December 2026, quick swing check (Claude)
+- New Quick check on the Swing tab, built for use between balls: pick the clip you just filmed and the app scans it, finds address, takeaway, top, delivery, impact and finish from the skeleton, measures head movement, hip sway, spine angle change and tempo, checks the address setup, then asks Claude for one fix, one outside cue and one rehearsal. One tap saves it to today's session or makes it the priority.
+
 # 6 December 2026, skeleton tracking (Claude)
 - Added body tracking with Google MediaPipe Pose, running on the phone inside the app (files in mp/).
 - New Setup check on the Swing tab: take or pick a photo at address (face on or down the line, driver/iron/wedge). The app draws your skeleton and measures stance width, shoulder tilt, head position, ball position (tap the ball), spine tilt, knee flex, arm hang and balance against typical guide ranges, with a fix for each one out of range. Save a setup as your reference and later checks show the difference. Can also run on a frame from a swing video, and send the photo to Claude for one priority.
