@@ -1,3 +1,22 @@
+# 6 December 2026, skeleton tracking (Claude)
+- Added body tracking with Google MediaPipe Pose, running on the phone inside the app (files in mp/).
+- New Setup check on the Swing tab: take or pick a photo at address (face on or down the line, driver/iron/wedge). The app draws your skeleton and measures stance width, shoulder tilt, head position, ball position (tap the ball), spine tilt, knee flex, arm hang and balance against typical guide ranges, with a fix for each one out of range. Save a setup as your reference and later checks show the difference. Can also run on a frame from a swing video, and send the photo to Claude for one priority.
+- Swing frames: new "Track my skeleton" draws the skeleton on all 8 frames and measures head movement, hip sway and spine tilt change through the swing. These numbers go into Claude's swing analysis and are saved with the session.
+- Fixed: "Read sim screenshot" button text was invisible.
+
+# 6 December 2026, reliability fixes (Codex)
+
+The private browser version for Monday is at https://scratch-handicap.rowanledwards.chatgpt.site. It stores sessions in the browser used to open that link. The Claude artifact has its own history and supplies AI coaching, screenshot reading and frame storage when those capabilities are granted. Republish index.html from main in Claude to apply these changes to that artifact.
+
+- Protected an unfinished draft when starting another session or attaching swing frames across days. Manual log entries now survive reload. Finishing yesterday's draft no longer counts the overnight hours, and saving clears the session timers.
+- Kept the phone copy of local sessions until their cloud import succeeds and surfaced storage failures. Cloud saves and deletes now wait for the database before changing the session list.
+- Kept delayed coaching and screenshot results associated with the requested session.
+- Prevented auto frame capture from waiting indefinitely on a seek, including at the beginning of a clip. Released old frame URLs when switching clips.
+- Enlarged small buttons, enabled phone safe-area insets and recognised a zero handicap in the profile.
+- Rejected negative proximity, corrected the right-handed club-path description, escaped displayed game values and units, and clarified where sessions are stored.
+
+Browser check using synthetic shots: logged all 14 baseline approaches and 10 drives, saved, reloaded Progress, and verified 11.5 m average approach proximity, 200 m driver carry and 6/10 fairways. Physical iPhone HEVC playback and signed-in Claude capabilities still require device and artifact verification. External review of the published Claude artifact was unavailable.
+
 # Mobile app review · 6 December 2026
 
 ## Changes
@@ -18,3 +37,9 @@ Tested with mobile Chromium at 320, 375 and 390 CSS pixels. Covered session star
 With simulated Claude and database capabilities, verified delayed coaching after switching entries, imperial screenshot conversion, profile inputs during snapshots, and reconciliation of offline edits, deletes and legacy entries. The original database paths, game keys and coaching principles are preserved.
 
 Physical iPhone slow-motion HEVC decoding and the hosted Claude database, image upload and inference still need a live check. Older sessions did not store their units. For those entries, charts use the profile units and coaching labels the historical units as unknown. The source retains the existing 500-session cloud history limit.
+
+## Address and swing coaching
+
+Integrated the setup and swing tracker with offline sessions and prior reliability fixes. Setup gives clubface-first alignment and two repeatable filming positions. Tracking uses camera-plane measurements and your own reference. Wrong-view photos prompt a retake. No foot-pressure estimates or generic pass/fail posture grades. Frame displacement uses first-frame torso length, with low-visibility frames omitted. Prior sessions retain their original unit labels. The new five-shot address test saves the club, target, cue and before/after counts and includes the result in session coaching.
+
+Filming and alignment references: [Titleist filming guide](https://www.titleist.com.au/teamtitleist/team-titleist/f/golf-tips/54984/online-golf-instruction-how-to-film-your-swing/296716) and [Titleist aim and alignment](https://www.titleist.com/learning-lab/performance/full-swing-aim-and-alignment-in-golf).
