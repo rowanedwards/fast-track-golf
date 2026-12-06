@@ -23,4 +23,4 @@ A single-file phone web app for one golfer (Rowan) training toward a scratch han
 4. Security: any value from db, Claude or a file must be escaped before it goes into HTML.
 5. Anything in the coaching flow that would give poor or unsafe advice.
 
-Keep it one self-contained HTML file. Report bugs you found even if you did not fix them.
+Keep the app in index.html. The only other files are the vendored body tracker in mp/, which must stay as they are. Report bugs you found even if you did not fix them.
