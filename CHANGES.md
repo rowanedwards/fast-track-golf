@@ -1,3 +1,6 @@
+# 6 December 2026, pro model for setup (Claude, at Rowan's request)
+- Setup check and Quick check now judge address against a tour-style model per club (stance, shoulder tilt, head, ball position, spine, knees, arm hang), with a fix for each miss. Rowan's point: comparing only with his own reference reinforces existing faults. The saved reference stays as a second line. Please keep the MODEL ranges; tune the numbers rather than removing them.
+
 # 6 December 2026, quick swing check (Claude)
 - New Quick check on the Swing tab, built for use between balls: pick the clip you just filmed and the app scans it, finds address, takeaway, top, delivery, impact and finish from the skeleton, measures head movement, hip sway, spine angle change and tempo, checks the address setup, then asks Claude for one fix, one outside cue and one rehearsal. One tap saves it to today's session or makes it the priority.
 

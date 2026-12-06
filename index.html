@@ -414,6 +414,17 @@ const GUIDE={
  spine:{n:'Torso line from vertical',u:'°',d:0},knee:{n:'Projected knee angle',u:'°',d:0},
  arms:{n:'Wrist offset from shoulders',u:'% of torso',d:0}
 };
+/* Tour-style address model: typical ranges from mainstream coaching guides, per club group. Approximate on a 2D phone photo. */
+const MODEL={
+ stance:{r:{driver:[1.1,1.45],iron:[0.9,1.2],wedge:[0.7,1.0]},lo:'Widen your stance a little.',hi:'Narrow your stance a little.'},
+ stilt:{r:{driver:[8,18],iron:[3,12],wedge:[0,8]},lo:'Let your trail shoulder sit a touch lower. Tilt, don\'t slide.',hi:'Level your shoulders slightly.'},
+ head:{r:{driver:[5,25],iron:[-8,10],wedge:[-12,5]},lo:'Head is ahead of centre. Set it a little further back.',hi:'Head is too far back. Bring it toward centre.'},
+ ball:{r:{driver:[75,95],iron:[45,65],wedge:[40,55]},lo:'Ball is too far back. Move it forward in your stance.',hi:'Ball is too far forward. Move it back a little.'},
+ spine:{r:{driver:[28,40],iron:[32,45],wedge:[35,48]},lo:'Too upright. Hinge a bit more from the hips.',hi:'Too bent over. Stand a little taller.'},
+ knee:{r:{driver:[145,165],iron:[145,165],wedge:[145,165]},lo:'Too much knee bend. Straighten slightly.',hi:'Legs too straight. Soften the knees a touch.'},
+ arms:{r:{driver:[-5,25],iron:[-5,25],wedge:[-5,25]},lo:'Hands are tucked in. Let your arms hang more freely.',hi:'Reaching for the ball. Stand a little closer.'}
+};
+const judge=(k,v,grp)=>{const g=MODEL[k];if(!g||!Number.isFinite(v))return null;const [lo,hi]=g.r[grp]||g.r.iron;return v<lo?'lo':v>hi?'hi':'ok'};
 function setupMetrics(P,view,ball){
  const m={};const L=lefty();
  if(view==='Face on'){
@@ -459,8 +470,10 @@ function setupHTML(){
  ${st.over?`<img id="st-img" src="${st.over}" alt="Your setup with the tracked skeleton" style="width:100%;border-radius:10px;margin-top:6px;display:block;cursor:crosshair">
  ${st.view==='Face on'?`<p class="mute">${st.ball?'Ball marked. Tap again to move it.':'Tap the ball in the photo to check ball position.'}</p>`:''}`:''}
  ${m&&m._wrongView?'<p class="warn">Camera angle looks inconsistent with the selected view. Check the selector or retake the photo before comparing.</p>':''}
- ${m&&!m._wrongView?`<ul class="list">${Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const g=GUIDE[k],rv=ref?.m?.[k];return `<li><span>${g.n}</span><b>${m[k].toFixed(g.d)} ${g.u}${Number.isFinite(rv)?`<br><small>Reference ${rv.toFixed(g.d)} ${g.u}</small>`:''}</b></li>`}).join('')}</ul>
- <p class="mute">Compare with your own well-struck shot using the same club, camera spot and framing. Hidden joints are omitted. The ball position comes from your tap.</p>
+ ${m&&!m._wrongView?`<ul class="list" style="margin-top:8px">${Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const g=GUIDE[k],rv=ref?.m?.[k],j=judge(k,m[k],st.grp),r=MODEL[k]?.r[st.grp];
+  return `<li style="align-items:flex-start"><div><b>${g.n}</b><br><small>Model ${r?r[0]+' to '+r[1]:'–'} ${g.u}${Number.isFinite(rv)?` · your reference ${rv.toFixed(g.d)}`:''}</small>${j&&j!=='ok'?`<p style="margin:4px 0 0">${esc(MODEL[k][j])}</p>`:''}</div>
+  <div style="text-align:right;flex:none"><span class="num" style="font-size:26px">${m[k].toFixed(g.d)}</span><br>${j?`<span class="pill" style="${j==='ok'?'':'background:var(--flag);color:#fff'}">${j==='ok'?'Matches model':'Adjust'}</span>`:''}</div></li>`}).join('')}</ul>
+ <p class="mute">The model is the typical tour-style address for this club: copy it first. Numbers from a phone photo can be a few degrees out, so fix the big misses and ignore the near ones. Save a reference only after a swing where the sim numbers were good.</p>
  <div class="btns"><button class="go" data-act="stref">Save as my reference setup</button><button data-act="stsave">Add to today's session</button>${sample&&imgMax?`<button class="pri" data-act="stask">Ask Claude about this setup</button>`:''}</div><div id="st-out" class="coach">${esc(st.ask||'')}</div>`:''}
  <details style="margin-top:12px"><summary>What the camera can't check</summary><p>Grip, clubface aim and exact alignment to the target don't show reliably on a phone photo. Check those with a club or alignment stick on the ground, and use the sim's start line and face numbers.</p></details></div>`}
 async function runSetup(src){
@@ -550,7 +563,7 @@ async function runQuick(file){
    return{label:f.label,headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
   const grp=grpOf(sw.club),m=setupMetrics(P0,sw.view,null),ref=(profile.setupRef||{})[sw.view+'|'+grp];
   const tol=k=>GUIDE[k].u==='°'?4:GUIDE[k].u==='×'?0.12:8;
-  const setupIssues=Object.keys(GUIDE).filter(k=>m[k]!=null).map(k=>{const d=ref&&ref.m&&ref.m[k]!=null?m[k]-ref.m[k]:null;return{k,n:GUIDE[k].n,v:m[k],d,off:d!=null&&Math.abs(d)>tol(k)}});
+  const setupIssues=Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const j=judge(k,m[k],grp),d=ref&&ref.m&&Number.isFinite(ref.m[k])?m[k]-ref.m[k]:null;return{k,n:GUIDE[k].n,v:m[k],j,r:MODEL[k]?.r[grp],fix:j&&j!=='ok'?MODEL[k][j]:'',d,off:d!=null&&Math.abs(d)>tol(k)}});
   sw.trackUnit='torso';qk.res={view:sw.view,club:sw.club,grp,m,ref,setupIssues,tempo:(top.t-addr.t)/Math.max(.001,imp.t-top.t),at:Date.now()};
   say('');render();
   // 5. one fix from Claude
@@ -564,7 +577,7 @@ async function quickFix(){
  try{const a=await sample.json(`${COACH_RULES}
 
 Rowan is at the simulator between shots and wants ONE thing to change on the next ball. These ${fr.length} images are his last swing filmed ${r.view.toLowerCase()} with a ${r.club}, with a tracked skeleton drawn on: ${fr.map((f,i)=>`image ${i+1} = ${f.label}`).join(', ')}. The sim screen may be visible; read the shot numbers on it if you can.
-Address measurements (2D estimates, no universal target ranges; compare with his reference if given): ${JSON.stringify(Object.fromEntries(Object.entries(r.m).filter(([k])=>GUIDE[k]).map(([k,v])=>[GUIDE[k].n,Math.round(v*10)/10])))}${r.ref?' | his saved reference setup: '+JSON.stringify(r.ref.m):''}
+Address measurements against a tour-style model for this club (2D estimates, a few degrees of error): ${JSON.stringify(r.setupIssues.map(i=>({what:i.n,value:Math.round(i.v*10)/10,model:i.r,verdict:i.j==='ok'?'in range':i.j==='lo'?'below model':i.j==='hi'?'above model':'n/a'})))}. Setup faults outside the model come first if they plausibly explain the swing fault.${r.ref?' | his saved reference setup: '+JSON.stringify(r.ref.m):''}
 Movement vs address (% of torso length, image left/right sign is arbitrary; spine tilt in degrees): ${JSON.stringify(sw.track.map(t=>t.miss?{frame:t.label}:{frame:t.label,headSide:Math.round(t.headSide),headDown:Math.round(t.headDown),hips:Math.round(t.hips),spine:Math.round(t.spine)}))}
 Backswing to downswing time ratio: ${r.tempo.toFixed(1)} (tour players are around 3).
 Current priority: ${JSON.stringify(profile.priority||null)}. Recent sim data: ${JSON.stringify(recent?brief(recent):{})}
@@ -595,8 +608,9 @@ function quickHTML(){
  <div class="kpi"><small>Hip sway</small><div class="num">${fx(mx('hips'))}%</div><small>of torso length</small></div>
  <div class="kpi"><small>Spine angle</small><div class="num">${sp==null||isNaN(sp)?'–':(sp>0?'+':'')+fx(sp)+'°'}</div><small>address to impact</small></div>
  <div class="kpi"><small>Tempo</small><div class="num">${fx(r.tempo,1)}:1</div><small>back : down (tour ≈ 3)</small></div></div>
- <h3 style="margin-top:14px">Setup at address</h3>${r.ref?`<p class="mute">Compared with your saved reference setup (${esc(fmtD(r.ref.date))}).</p>`:`<p class="mute">No reference saved for ${esc(r.view.toLowerCase())} with this club yet. When a swing strikes well, save that setup on the Setup tab.</p>`}
- <ul class="list">${r.setupIssues.map(i=>`<li><div><b>${esc(i.n)}</b>${i.d!=null?`<br><small${i.off?' class="warn"':''}>${i.off?'Different from your reference by ':'Matches your reference, '}${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}${esc(GUIDE[i.k].u)}</small>`:''}</div><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}${esc(GUIDE[i.k].u==='°'?'°':'')}</span></li>`).join('')}</ul>
+ <h3 style="margin-top:14px">Setup at address vs the model</h3>
+ <ul class="list">${r.setupIssues.map(i=>`<li style="align-items:flex-start"><div><b>${esc(i.n)}</b><br><small>Model ${i.r?i.r[0]+' to '+i.r[1]:'–'}${i.d!=null?` · vs your reference ${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}`:''}</small>${i.fix?`<p style="margin:4px 0 0">${esc(i.fix)}</p>`:''}</div>
+ <div style="text-align:right;flex:none"><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}</span><br>${i.j?`<span class="pill" style="${i.j==='ok'?'':'background:var(--flag);color:#fff'}">${i.j==='ok'?'Matches model':'Adjust'}</span>`:''}</div></li>`).join('')}</ul>
  <small>2D phone video: treat a few % or degrees as noise. Tempo needs real-time or evenly slowed video.</small>
  ${f&&f.fix?'':`<div class="btns"><button class="sm" data-act="attach">Save to today's session</button></div>`}</div>`}
 
