@@ -107,6 +107,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)}
 
 const TYPES={
+ first:{name:'First filmed session',min:45,sub:'10 shots with a 7-iron, filmed, with the sim numbers'},
  baseline:{name:'Baseline test',min:45,sub:'Measure everything once, so we fix the right thing'},
  approach:{name:'Approach, scored',min:75,sub:'Random targets 60 to 170 m, new club every shot'},
  change:{name:'Swing change and driver',min:75,sub:'Your one fault, then driver dispersion'},
@@ -201,6 +202,7 @@ const sortS=()=>sessions.sort((a,b)=>(b.date+(b.created||0)).localeCompare(a.dat
 const baselines=()=>sessions.filter(s=>s.type==='baseline'&&s.games?.['base-app']?.prox?.length===14);
 const fullNine=s=>s.games?.nine?.prox?.length===9;
 function suggest(){
+ if(!sessions.length)return 'first';
  const b=baselines()[0];
  if(!b)return 'baseline';
  if(daysBetween(b.date,today())>=28)return 'baseline';
@@ -217,6 +219,12 @@ function blocks(type){
  const change={t:'Change block',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
  const transferA={t:'Transfer block',m:30,x:`New club and target every ball, 60 to 170 m. Outside cue: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
  switch(type){
+ case 'first':return[
+  {t:'Set up the camera',m:5,x:'Tripod behind you, on the line of your hands, pointing at the target (down the line). Lens at hand height, about 3 m back, phone upright. Your whole body, both feet and the club at the top must be in frame. Slow motion on. Mark the tripod spot so it is the same next time.'},
+  {t:'Warm up and test clip',m:8,x:'A few easy wedges, then film one 7-iron swing. Open the Swing tab, tap Check my last swing and pick the clip. If the skeleton shows on all six frames, the camera is right. If not, move the tripod back or fix the light and try again.'},
+  {t:'10 shots with a 7-iron',m:20,x:'One target, the same for every ball. Full routine, one ball at a time. Film each swing if you can. After every shot, or at the end if the screen lists all ten, photograph the sim data screen with the button below. Hire clubs are fine, just tick the box.',game:'seven'},
+  {t:'Face on clips',m:7,x:'Move the tripod to face your chest, square to the target line. Film 3 more 7-iron swings. Run Check my last swing on your best and your worst.'},
+  {t:'Finish',m:5,x:'Tap Finish and log, write two lines on how it felt, then tap Save and get coaching.'}];
  case 'baseline':return[
   {t:'Warm up',m:5,x:'10 easy wedges.'},
   {t:'Approach test',m:20,x:'2 balls each to 50, 70, 90, 110, 130, 150 and 170 m, in random order, one ball at a time. Enter how far each finished from the pin.',game:'base-app'},
@@ -260,9 +268,12 @@ function ensureGame(b){
  if(k==='base-app')g={kind:'approach',targets:shuffle([50,50,70,70,90,90,110,110,130,130,150,150,170,170]),prox:[]};
  else if(k==='nine')g={kind:'approach',targets:Array.from({length:9},()=>rand(b.range[0],b.range[1])),prox:[]};
  else if(k==='base-drv'||k==='driver')g={kind:'driver',balls:[]};
+ else if(k==='seven')g={kind:'seven'};
  else if(k==='short')g={kind:'short'};
  else if(k==='round')g={kind:'round'};
  draft.games[k]=g;saveDraft();return g}
+const sevenStats=s=>{const a=(s.shots||[]),col=k=>a.map(x=>num(x[k])).filter(x=>x!=null),sp=v=>v.length>1?Math.max(...v)-Math.min(...v):null;
+ return{n:a.length,carry:avg(col('carry')),spread:sp(col('carry')),offline:avg(col('offline').map(Math.abs)),side:sp(col('offline')),bs:avg(col('bs')),path:avg(col('path')),face:avg(col('face'))}};
 function gameHTML(b){
  const k=b.game,g=ensureGame(b);
  const entered=key=>esc(draft.entryFields?.[key+'-'+k]??'');
@@ -285,6 +296,18 @@ function gameHTML(b){
   <p class="mute">${n?`${fw}/${n} in · average carry ${r0(avg(g.balls.map(x=>x.carry)))} · ball speed ${r0(avg(g.balls.map(x=>x.bs)))}`:''}</p>
   <div class="shotlog">${g.balls.map(x=>`<span>${esc(x.carry??'–')} ${x.fw?'✓':'✗'}</span>`).join('')}</div>
   ${n?`<div class="btns"><button class="sm" data-act="undo" data-g="${k}">Undo last</button></div>`:''}</div>`}
+ if(g.kind==='seven'){
+  const q=sevenStats(draft),u=unitsFor(draft),can=sample&&imgMax;
+  return `<div class="card" style="margin:10px 0 0;background:var(--green2);border:0">
+  <small>Shots read from the sim screen</small><div class="big num">${q.n}<small> of 10</small></div>
+  ${can?`<div class="btns"><label class="btn go" for="seven-shot" style="color:#fff;margin:0;display:inline-flex;align-items:center;min-height:56px;font-size:18px">Photo of the sim screen</label><input id="seven-shot" type="file" accept="image/*" multiple hidden></div>`
+   :`<p class="mute">Reading photos needs Claude, which is not available in this view. Open the app inside Claude, or type the numbers on the Log tab.</p>`}
+  <p id="seven-st" class="mute">${esc(g.msg||'')}</p>
+  ${q.n?`<p>Average carry <b>${r0(q.carry)} ${esc(u.distance)}</b>${q.spread!=null?`, long to short spread <b>${r0(q.spread)}</b>`:''}${q.side!=null?`, left to right spread <b>${r0(q.side)}</b>`:''}${q.bs!=null?`, ball speed <b>${r0(q.bs)} ${esc(u.speed)}</b>`:''}.</p>
+  <div class="shotlog">${draft.shots.map(x=>`<span>${esc(x.carry??'–')}${x.offline!=null?' / '+esc(x.offline):''}</span>`).join('')}</div>
+  <div class="btns"><button class="sm" data-act="sevenundo">Remove last shot</button></div>
+  <p class="mute">Check the numbers against the screen. You can fix any of them on the Log tab when you finish.</p>`:`<p class="mute">Get the whole data panel in the photo, straight on, no glare. Up to ${imgMax||1} photos at once.</p>`}
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px"><input type="checkbox" style="width:22px;height:22px;min-height:0" data-hire ${draft.hire?'checked':''}> Using hire clubs today</label></div>`}
  if(g.kind==='short'){
   const f=[['p1','1 m putts made /10'],['p2','2 m putts made /10'],['p3','3 m putts made /10'],['lag','Lags inside 1 m /10'],['ud','Up and downs /10']];
   return `<div class="grid2" style="margin-top:8px">${f.map(([id,l])=>`<div><label for="sg-${id}">${l}</label><input id="sg-${id}" type="number" inputmode="numeric" min="0" max="10" data-gf="${k}" data-f="${id}" value="${esc(g[id]??'')}"></div>`).join('')}</div>`}
@@ -299,6 +322,7 @@ function scoreOf(s){
  if(g.driver&&g.driver.balls.length)return{v:g.driver.balls.filter(x=>x.fw).length,l:'of '+g.driver.balls.length+' fairways'};
  if(g.short){const t=['p1','p2','p3','lag','ud'].map(k=>num(g.short[k])).filter(x=>x!=null);if(t.length)return{v:t.reduce((a,b)=>a+b,0),l:'of '+t.length*10+' made'}}
  if(g.round&&num(g.round.score)!=null)return{v:num(g.round.score),l:'strokes',lo:true};
+ if(g.seven&&s.shots?.length){const q=sevenStats(s);if(q.carry!=null)return{v:q.carry,l:(s.units?.distance||'m')+' avg 7-iron carry'}}
  return null}
 
 /* ---------- views ---------- */
@@ -536,7 +560,13 @@ async function runQuick(file){
  let v;
  try{
   v=await loadClip(file);const D=v.duration;if(!(D>0))throw new Error('Could not read the clip length.');
-  await getPose(say);
+  let tracker=true;try{await getPose(say)}catch(e){console.error(e);tracker=false}
+  if(!tracker){ // body tracker unavailable here: still give Claude evenly spaced frames
+   say('Body tracker unavailable here. Grabbing frames for Claude instead…');
+   sw.frames.forEach(f=>{URL.revokeObjectURL(f.url);if(f.ov)URL.revokeObjectURL(f.ov)});sw.frames=[];sw.track=null;
+   for(let i=0;i<8;i++){const c=await grabAt(v,D*(0.05+0.9*i/7));const raw=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));sw.frames.push({label:'Frame '+(i+1),blob:raw,url:URL.createObjectURL(raw),t:D*i/7})}
+   qk.res={view:sw.view,club:sw.club,grp:grpOf(sw.club),m:{},ref:null,setupIssues:[],tempo:null,noTrack:true,at:Date.now()};say('');render();
+   if(sample&&imgMax)await quickFix();return}
   // 1. coarse scan across the clip
   const N=Math.min(36,Math.max(16,Math.round(D*8))),scan=[];
   for(let i=0;i<N;i++){say(`Finding your swing… ${Math.round(i/N*100)}%`);const t=D*i/(N-1);const c=await grabAt(v,t);const P=await detect(c,()=>{});scan.push({t,P,y:P?handsY(P):null,c})}
@@ -576,10 +606,10 @@ async function quickFix(){
  const fr=sw.frames.slice(0,imgMax);
  try{const a=await sample.json(`${COACH_RULES}
 
-Rowan is at the simulator between shots and wants ONE thing to change on the next ball. These ${fr.length} images are his last swing filmed ${r.view.toLowerCase()} with a ${r.club}, with a tracked skeleton drawn on: ${fr.map((f,i)=>`image ${i+1} = ${f.label}`).join(', ')}. The sim screen may be visible; read the shot numbers on it if you can.
+Rowan is at the simulator between shots and wants ONE thing to change on the next ball. These ${fr.length} images are his last swing filmed ${r.view.toLowerCase()} with a ${r.club}, ${r.noTrack?'in time order':'with key positions found by skeleton tracking'}: ${fr.map((f,i)=>`image ${i+1} = ${f.label}`).join(', ')}. The sim screen may be visible; read the shot numbers on it if you can.
 Address measurements against a tour-style model for this club (2D estimates, a few degrees of error): ${JSON.stringify(r.setupIssues.map(i=>({what:i.n,value:Math.round(i.v*10)/10,model:i.r,verdict:i.j==='ok'?'in range':i.j==='lo'?'below model':i.j==='hi'?'above model':'n/a'})))}. Setup faults outside the model come first if they plausibly explain the swing fault.${r.ref?' | his saved reference setup: '+JSON.stringify(r.ref.m):''}
-Movement vs address (% of torso length, image left/right sign is arbitrary; spine tilt in degrees): ${JSON.stringify(sw.track.map(t=>t.miss?{frame:t.label}:{frame:t.label,headSide:Math.round(t.headSide),headDown:Math.round(t.headDown),hips:Math.round(t.hips),spine:Math.round(t.spine)}))}
-Backswing to downswing time ratio: ${r.tempo.toFixed(1)} (tour players are around 3).
+Movement vs address (% of torso length, image left/right sign is arbitrary; spine tilt in degrees): ${JSON.stringify((sw.track||[]).map(t=>t.miss?{frame:t.label}:{frame:t.label,headSide:Math.round(t.headSide),headDown:Math.round(t.headDown),hips:Math.round(t.hips),spine:Math.round(t.spine)}))}
+${r.noTrack?'No skeleton tracking was available for this clip: the frames are evenly spaced through it, with no skeleton drawn, so judge from the pictures alone.':'Backswing to downswing time ratio: '+r.tempo.toFixed(1)+' (tour players are around 3).'}
 Current priority: ${JSON.stringify(profile.priority||null)}. Recent sim data: ${JSON.stringify(recent?brief(recent):{})}
 Pick the single change most likely to improve the next strike. If the current priority still applies, stick with it. Ignore movements of a few % (camera noise).
 Reply with ONLY JSON: {"fix":"the one change, max 12 words","why":"one sentence linking it to what you saw","cue":"an outside cue to think about over the ball, max 8 words","drill":"one rehearsal to do before the next ball, max 20 words","good":"one thing that looked good, max 12 words","confidence":"low|medium|high"}`,{images:fr.map(f=>f.blob),modelTier:'default',cache:false});
@@ -604,13 +634,14 @@ function quickHTML(){
  const sp=ok.length?ok.find(x=>x.label==='Impact')?.spine-ok[0].spine:null;
  return top+fixCard+`<div class="card"><h2>What the skeleton shows</h2>
  <div class="frames">${sw.frames.map(fr=>`<figure><img alt="${esc(fr.label)}" src="${fr.ov||fr.url}"><figcaption>${esc(fr.label)}</figcaption></figure>`).join('')}</div>
- <div class="kpis" style="margin-top:12px"><div class="kpi"><small>Head moved</small><div class="num">${fx(mx('headSide'))}%</div><small>sideways, % of torso</small></div>
+${r.noTrack?'<p class="warn" style="margin-top:10px">The body tracker could not run on this device, so there are no measurements. Claude still coaches from the frames.</p>':` <div class="kpis" style="margin-top:12px"><div class="kpi"><small>Head moved</small><div class="num">${fx(mx('headSide'))}%</div><small>sideways, % of torso</small></div>
  <div class="kpi"><small>Hip sway</small><div class="num">${fx(mx('hips'))}%</div><small>of torso length</small></div>
  <div class="kpi"><small>Spine angle</small><div class="num">${sp==null||isNaN(sp)?'–':(sp>0?'+':'')+fx(sp)+'°'}</div><small>address to impact</small></div>
  <div class="kpi"><small>Tempo</small><div class="num">${fx(r.tempo,1)}:1</div><small>back : down (tour ≈ 3)</small></div></div>
  <h3 style="margin-top:14px">Setup at address vs the model</h3>
  <ul class="list">${r.setupIssues.map(i=>`<li style="align-items:flex-start"><div><b>${esc(i.n)}</b><br><small>Model ${i.r?i.r[0]+' to '+i.r[1]:'–'}${i.d!=null?` · vs your reference ${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}`:''}</small>${i.fix?`<p style="margin:4px 0 0">${esc(i.fix)}</p>`:''}</div>
  <div style="text-align:right;flex:none"><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}</span><br>${i.j?`<span class="pill" style="${i.j==='ok'?'':'background:var(--flag);color:#fff'}">${i.j==='ok'?'Matches model':'Adjust'}</span>`:''}</div></li>`).join('')}</ul>
+`}
  <small>2D phone video: treat a few % or degrees as noise. Tempo needs real-time or evenly slowed video.</small>
  ${f&&f.fix?'':`<div class="btns"><button class="sm" data-act="attach">Save to today's session</button></div>`}</div>`}
 
@@ -769,6 +800,7 @@ const ACT={
  analyse:runSwing,
  swmode:b=>{sw.mode=b.dataset.m;render()},
  qkview:b=>{sw.view=b.dataset.v;render()},
+ sevenundo:()=>{if(draft?.shots?.length){draft.shots.pop();if(draft.games?.seven)draft.games.seven.msg='';saveDraft();render()}},
  qkclub:b=>{sw.club=b.dataset.c;render()},
  qkfix:quickFix,
  qkprio:async()=>{const f=qk.fix;if(!f||!f.fix)return;profile.priority={fault:f.fix,drill:f.drill||'',outside:f.cue||'',body:'',since:today()};await saveProfile();toast('Priority updated. It shows on Today.')},
@@ -825,6 +857,8 @@ document.addEventListener('change',e=>{
  if(t.dataset.pf&&t.type==='checkbox')profile[t.dataset.pf]=t.checked;
  if(t.dataset.sf==='type'&&editing){editing.type=t.value;persistEdit()}
  if(t.id==='f-shot'&&t.files.length)readShots(t.files);
+ if(t.id==='seven-shot'&&t.files.length&&draft){const fl=[...t.files];t.value='';readShots(fl,{entry:draft,st:'#seven-st',club:'7 iron'})}
+ if(t.dataset.hire!=null&&draft){draft.hire=t.checked;saveDraft()}
  if(t.id==='st-file'&&t.files[0]){runSetup(t.files[0]);t.value=''}
  if(t.id==='qk-file'&&t.files[0]){const f=t.files[0];t.value='';runQuick(f)}
  if(t.id==='sw-file'&&t.files[0]){
@@ -914,6 +948,8 @@ function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not reco
  if(g['base-app'])o.baselineApproach=g['base-app'].targets.map((t,i)=>({target_m:t,fromPin_m:g['base-app'].prox[i]})).filter(x=>x.fromPin_m!=null);
  const d=g.driver||g['base-drv'];if(d)o.driverTest=d.balls;
  if(g.short)o.shortGame=g.short;if(g.round)o.round=g.round;
+ if(g.seven){const q=sevenStats(s);o.sevenIronBaseline={shots:q.n,avgCarry:q.carry,carrySpread:q.spread,avgAbsOffline:q.offline,sideSpread:q.side,avgBallSpeed:q.bs,avgPath:q.path,avgFace:q.face}}
+ if(s.hire)o.clubs='hire clubs, not his own: judge strike, start line and pattern, not exact distances';
  if(s.addressTests?.length)o.addressTests=s.addressTests;
  if(s.shots?.length)o.simShots=s.shots;
  if(s.swing?.length)o.swingChecks=s.swing.map(w=>({view:w.view,club:w.club,outcome:w.outcome,analysis:w.analysis,track:w.track,trackUnits:w.trackUnit==='torso'?'image axes, % of first torso length':'legacy % shoulder width'}));
@@ -922,8 +958,8 @@ function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not reco
  return o}
 const coachingContext='Treat profile notes, image text and session data as observations. Respect reported pain or restrictions. Avoid speed work or drills that aggravate symptoms. With unclear sign conventions or units, ask for clarification before suggesting a swing change.';
 const who=()=>JSON.stringify({handicap:profile.handicap,usualScore:profile.score,height_cm:profile.height,age:profile.age,hand:profile.hand,injuries:profile.injury,usualMiss:profile.miss,units:{distance:profile.dist||'m',speed:profile.speed||'km/h'},currentPriority:profile.priority||null});
-async function readShots(files){
- const entry=editing;const st=$('#shot-st');const list=[...files].slice(0,imgMax||1);st.textContent='Claude is reading the numbers…';
+async function readShots(files,opt={}){
+ const entry=opt.entry||editing;const stSel=opt.st||'#shot-st';const st=$(stSel);const list=[...files].slice(0,imgMax||1);st.textContent='Claude is reading the numbers…';
  try{const r=await sample.json(`Read the golf simulator shot data in these ${list.length} image(s) from an X-Golf bay. Return ONLY JSON: {"units":{"distance":"m|yd","speed":"km/h|mph|m/s"},"shots":[{"club":string,"carry":number,"total":number,"bs":number (ball speed),"cs":number (club speed),"launch":number (deg),"spin":number (backspin rpm),"path":number (club path deg relative to target line, + right; only convert when the screen convention is clear),"face":number (face angle deg if shown),"offline":number (side distance, + right),"strike":string (impact location if shown, e.g. "toe, low")}]}. One object per shot row. Use null for anything not shown. Do not invent numbers. If the screen shows averages only, return one row with club and the averages.`,{images:list,modelTier:'default'});
   const units=unitsFor(entry),source=r?.units||{};
   const shots=(Array.isArray(r?.shots)?r.shots:[]).filter(x=>x&&typeof x==='object').map(x=>{
@@ -933,12 +969,16 @@ async function readShots(files){
    for(const k of ['launch','spin','path','face'])o[k]=num(x[k]);
    return o
   });
-  if(editing!==entry||cur()!=='log'){toast('Screenshot entry changed. Import it again in the intended session.');return}
-  entry.shots=(entry.shots||[]).concat(shots);persistEdit();render();
+  if(opt.entry?(draft!==entry||cur()!=='today'):(editing!==entry||cur()!=='log')){toast('Screenshot entry changed. Import it again in the intended session.');return}
+  if(opt.club)shots.forEach(x=>{if(!x.club)x.club=opt.club});
+  entry.shots=(entry.shots||[]).concat(shots);
+  const msg0=`Read ${shots.length} shot(s) in ${units.distance} and ${units.speed}. Check against the screen.`+((!Object.hasOwn(metres,source.distance)||!Object.hasOwn(kmh,source.speed))?' Values with unreadable units were left blank.':'');
+  if(opt.entry){if(entry.games?.seven)entry.games.seven.msg=shots.length?msg0:'No shot numbers found in that photo. Get the whole data panel in frame and try again.';saveDraft();render();return}
+  persistEdit();render();
   const unknown=!Object.hasOwn(metres,source.distance)||!Object.hasOwn(kmh,source.speed);
   const msg=`Read ${shots.length} shot(s) in ${units.distance} and ${units.speed}. Check against the screen.`+(unknown?' Values with unreadable units were left blank.':'');
-  $('#shot-st').textContent=msg}
- catch(e){st.textContent=errText(e)}}
+  $(stSel).textContent=msg}
+ catch(e){const el=$(stSel);if(el)el.textContent=errText(e)}}
 async function runCoach(){
  const id=editing.id,entry=editing;const out=$('#coach');if(!out)return;out.innerHTML='<p class="mute">Coach is thinking… this can take up to a minute.</p>';
  const hist=sessions.filter(s=>s.id!==editing.id).slice(0,8).map(brief);

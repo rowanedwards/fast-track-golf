@@ -1,3 +1,7 @@
+# 9 December 2026, first filmed session (Claude)
+- New session type "First filmed session", suggested until a session is saved: camera setup, a test clip, 10 shots with a 7-iron, face on clips, then coaching. Photos of the sim screen are read straight into the session from the Today tab (game key `seven`, shots stored in `shots[]`), with average carry and spreads shown live. A "hire clubs" tick box is passed to the coach.
+- Quick check now falls back to evenly spaced frames for Claude if the body tracker cannot load on the device.
+
 # 6 December 2026, pro model for setup (Claude, at Rowan's request)
 - Setup check and Quick check now judge address against a tour-style model per club (stance, shoulder tilt, head, ball position, spine, knees, arm hang), with a fix for each miss. Rowan's point: comparing only with his own reference reinforces existing faults. The saved reference stays as a second line. Please keep the MODEL ranges; tune the numbers rather than removing them.
 
