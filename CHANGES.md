@@ -1,3 +1,10 @@
+# Five-shot strike review
+- Import one continuous recording or five individual clips. Mark Solid, Thin or Heavy for all five on the same screen. Compare estimated skeleton positions, carry one cue into the next set and check the 7-iron ball-position example.
+
+# Five-shot practice
+- Open straight into face-on filming with a 7-iron. Record or choose one clip per shot, optionally add a grip photo, and review one cue after five shots. Keep the cue for the next set.
+- Store the current set on this device. Existing training tools and session history remain accessible under More training tools.
+
 # 9 December 2026, first filmed session (Claude)
 - New session type "First filmed session", suggested until a session is saved: camera setup, a test clip, 10 shots with a 7-iron, face on clips, then coaching. Photos of the sim screen are read straight into the session from the Today tab (game key `seven`, shots stored in `shots[]`), with average carry and spreads shown live. A "hire clubs" tick box is passed to the coach.
 - Quick check now falls back to evenly spaced frames for Claude if the body tracker cannot load on the device.

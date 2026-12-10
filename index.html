@@ -73,12 +73,17 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .warn{color:var(--warn)}details summary{cursor:pointer;font-weight:600;min-height:32px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(min-width:600px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.frames{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.nav{grid-template-columns:repeat(6,1fr)}
+body.practice .nav{display:none}
+.practice-photo{max-width:100%;height:auto;display:block}
+.strike-row,.pair{display:grid;align-items:center;gap:5px}.strike-row{grid-template-columns:auto repeat(3,1fr);margin:6px 0}.strike-row button{padding:6px}.strike-row [aria-pressed=true]{background:var(--green);color:white}.pair{grid-template-columns:1fr 1fr}.pair figure,.card figure,figure.card{margin:0 0 12px}.phase-frame{overflow:hidden}.phase-frame img{display:block;width:300%;max-width:none}.stance-guide{background:#e5efe6;color:#183328;margin:12px 0;padding:18px 8%;display:flex;justify-content:space-between;position:relative}.stance-guide span{border-bottom:5px solid #294c3e}.stance-guide:before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:2px dashed #597065}.stance-guide i{position:absolute;left:55%;top:35%;width:16px;height:16px;border-radius:50%;background:white;border:2px solid #31543f}
 </style>
 </head>
 <body>
 <header class="top"><div class="row"><div><small class="mute">Rowan's fast-track plan</small><h1 id="ttl">Today</h1></div><span id="sync" class="pill">Loading…</span></div></header>
 <main class="wrap" id="view"><div class="card"><p>Loading your plan…</p></div></main>
 <nav class="nav" id="nav">
+<a href="#practice" data-v="practice">Film swings</a>
 <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Today</a>
 <a href="#log" data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Log</a>
 <a href="#swing" data-v="swing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Swing</a>
@@ -116,7 +121,7 @@ const TYPES={
  play:{name:'Play 18',min:150,sub:'Full routine, every shot counts'}
 };
 const ROT=['approach','change','short','wedges','play'];
-const VIEWS={today:'Today',log:'Log a session',swing:'Swing check',progress:'Progress',profile:'Me'};
+const VIEWS={practice:'Film your swing',today:'Today',log:'Log a session',swing:'Swing check',progress:'Progress',profile:'Me'};
 const BENCH=[['Driver distance','285 yd','259 yd'],['Fairways hit','50%','48%'],['Greens per round','10.6','5.8'],['Approach proximity','65 ft (20 m)','104 ft (32 m)'],['Up and down inside 50 yd','54%','39%'],['Three-putts per round','0.9','1.5'],['Doubles or worse per round','0.27','2.88']];
 const COACH_RULES=`You are the golf coach in Rowan's fast-track program toward a scratch handicap. He practises 4 to 5 times a week at X Golf (a simulator bay in Perth) and films swings on his phone.
 Coaching principles you must follow:
@@ -548,28 +553,30 @@ const qk={busy:false,step:'',res:null,fix:null,err:''};
 function loadClip(file){return new Promise((res,rej)=>{
  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';
  v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0';document.body.appendChild(v);
- const to=setTimeout(()=>rej(new Error('The video did not load. Try a shorter clip.')),15000);
+ const fail=message=>{URL.revokeObjectURL(v.src);v.remove();rej(new Error(message))};
+ const to=setTimeout(()=>fail('The video did not load. Try a shorter clip.'),15000);
  v.addEventListener('loadeddata',()=>{clearTimeout(to);v.play().then(()=>v.pause()).catch(()=>{}).finally(()=>res(v))},{once:true});
- v.addEventListener('error',()=>{clearTimeout(to);rej(new Error('This video format could not be read here.'))},{once:true});
+ v.addEventListener('error',()=>{clearTimeout(to);fail('This video format could not be read here.')},{once:true});
  v.src=URL.createObjectURL(file)})}
 async function grabAt(v,t){await seek(v,t);const c=await toCanvas(v);return c}
 function handsY(P){const w=[15,16].filter(i=>P[i].v>.3);return w.length?w.reduce((a,i)=>a+P[i].y,0)/w.length:null}
-async function runQuick(file){
+const legacySwing=sw,legacyQuick=qk;
+async function runQuick(file,sw=legacySwing,qk=legacyQuick,window=null){
  if(qk.busy)return;qk.busy=true;sw.revision=(sw.revision||0)+1;sw.analysis=null;qk.res=null;qk.fix=null;qk.err='';
  const say=t=>{qk.step=t;const el=$('#qk-step');if(el)el.textContent=t};render();
  let v;
  try{
-  v=await loadClip(file);const D=v.duration;if(!(D>0))throw new Error('Could not read the clip length.');
+  v=await loadClip(file);const offset=window?.start||0,D=window?Math.min(v.duration,window.end)-offset:v.duration;if(!Number.isFinite(D)||!(D>0))throw new Error('Could not read the clip length.');
   let tracker=true;try{await getPose(say)}catch(e){console.error(e);tracker=false}
   if(!tracker){ // body tracker unavailable here: still give Claude evenly spaced frames
    say('Body tracker unavailable here. Grabbing frames for Claude instead…');
    sw.frames.forEach(f=>{URL.revokeObjectURL(f.url);if(f.ov)URL.revokeObjectURL(f.ov)});sw.frames=[];sw.track=null;
-   for(let i=0;i<8;i++){const c=await grabAt(v,D*(0.05+0.9*i/7));const raw=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));sw.frames.push({label:'Frame '+(i+1),blob:raw,url:URL.createObjectURL(raw),t:D*i/7})}
+   for(let i=0;i<8;i++){const c=await grabAt(v,offset+D*(0.05+0.9*i/7));const raw=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));sw.frames.push({label:'Frame '+(i+1),blob:raw,url:URL.createObjectURL(raw),t:D*i/7})}
    qk.res={view:sw.view,club:sw.club,grp:grpOf(sw.club),m:{},ref:null,setupIssues:[],tempo:null,noTrack:true,at:Date.now()};say('');render();
-   if(sample&&imgMax)await quickFix();return}
+   if(qk===legacyQuick&&sample&&imgMax)await quickFix();return}
   // 1. coarse scan across the clip
   const N=Math.min(36,Math.max(16,Math.round(D*8))),scan=[];
-  for(let i=0;i<N;i++){say(`Finding your swing… ${Math.round(i/N*100)}%`);const t=D*i/(N-1);const c=await grabAt(v,t);const P=await detect(c,()=>{});scan.push({t,P,y:P?handsY(P):null,c})}
+  for(let i=0;i<N;i++){say(`Finding your swing… ${Math.round(i/N*100)}%`);const t=D*i/(N-1);const c=await grabAt(v,offset+t);const P=await detect(c,()=>{});scan.push({t,P,y:P?handsY(P):null,c})}
   const ok=scan.filter(s=>s.y!=null);if(ok.length<4)throw new Error('Could not see you clearly. Film the whole body in good light, then try again.');
   // top = hands highest; address = lowest hands before top (earliest still point); impact = lowest hands after top; finish = last
   const top=ok.reduce((a,b)=>b.y<a.y?b:a);
@@ -579,7 +586,7 @@ async function runQuick(file){
   const imp0=post.reduce((a,b)=>b.y>a.y?b:a);const fin=post[post.length-1];
   // 2. refine impact: finer look around the coarse estimate
   const dt=D/(N-1);let imp=imp0;
-  for(let k=-2;k<=2;k++){if(!k)continue;const t=imp0.t+k*dt/3;if(t<=top.t||t>=D)continue;say('Pinning down impact…');const c=await grabAt(v,t);const P=await detect(c,()=>{});const y=P?handsY(P):null;if(y!=null&&y>imp.y)imp={t,P,y,c}}
+  for(let k=-2;k<=2;k++){if(!k)continue;const t=imp0.t+k*dt/3;if(t<=top.t||t>=D)continue;say('Pinning down impact…');const c=await grabAt(v,offset+t);const P=await detect(c,()=>{});const y=P?handsY(P):null;if(y!=null&&y>imp.y)imp={t,P,y,c}}
   const near=(t)=>ok.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
   const keys=[['Address',addr],['Takeaway',near((addr.t+top.t)/2)],['Top',top],['Delivery',near((top.t+imp.t)/2)],['Impact',imp],['Finish',fin]];
   // 3. frames with skeletons
@@ -590,14 +597,14 @@ async function runQuick(file){
   // 4. numbers
   const P0=addr.P,hp0=mid(P0[23],P0[24]),shw=Math.hypot(mid(P0[11],P0[12]).x-hp0.x,mid(P0[11],P0[12]).y-hp0.y)||1,dir=1;
   sw.track=sw.frames.map(f=>{const P=f.P;if(!P)return{label:f.label,miss:true};const hp=mid(P[23],P[24]),sh=mid(P[11],P[12]);
-   return{label:f.label,headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
+   return{label:f.label,reliable:{hips:vis(P0,11,12,23,24)&&vis(P,23,24),headDown:vis(P0,0,11,12,23,24)&&vis(P,0)},headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
   const grp=grpOf(sw.club),m=setupMetrics(P0,sw.view,null),ref=(profile.setupRef||{})[sw.view+'|'+grp];
   const tol=k=>GUIDE[k].u==='°'?4:GUIDE[k].u==='×'?0.12:8;
   const setupIssues=Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const j=judge(k,m[k],grp),d=ref&&ref.m&&Number.isFinite(ref.m[k])?m[k]-ref.m[k]:null;return{k,n:GUIDE[k].n,v:m[k],j,r:MODEL[k]?.r[grp],fix:j&&j!=='ok'?MODEL[k][j]:'',d,off:d!=null&&Math.abs(d)>tol(k)}});
   sw.trackUnit='torso';qk.res={view:sw.view,club:sw.club,grp,m,ref,setupIssues,tempo:(top.t-addr.t)/Math.max(.001,imp.t-top.t),at:Date.now()};
   say('');render();
   // 5. one fix from Claude
-  if(sample&&imgMax)await quickFix();
+  if(qk===legacyQuick&&sample&&imgMax)await quickFix();
  }catch(e){console.error(e);qk.err=e?.message||String(e);say('')}
  finally{if(v){URL.revokeObjectURL(v.src);v.remove()}qk.busy=false;render()}}
 async function quickFix(){
@@ -644,6 +651,158 @@ ${r.noTrack?'<p class="warn" style="margin-top:10px">The body tracker could not 
 `}
  <small>2D phone video: treat a few % or degrees as noise. Tempo needs real-time or evenly slowed video.</small>
  ${f&&f.fix?'':`<div class="btns"><button class="sm" data-act="attach">Save to today's session</button></div>`}</div>`}
+
+const setKey='ftg-five-shot-practice';
+const freshSet=()=>({shots:[],grip:'',cue:null});
+let practice=LS.get(setKey)||freshSet(),practiceBusy=false,practiceError='',practiceStatus='';
+function keepPractice(){LS.set(setKey,practice)}
+function measuredCue(){
+ const counts={};
+ for(const shot of practice.shots)for(const issue of shot.issues){
+  if(issue.j==='hi'||issue.j==='lo'){const key=issue.k+'|'+issue.j;counts[key]=(counts[key]||0)+1}
+ }
+ const best=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+ if(best&&best[1]>=3){const [k,side]=best[0].split('|');return {fix:MODEL[k][side],why:GUIDE[k].n+' was '+(side==='hi'?'above':'below')+' the approximate 7-iron address range on '+best[1]+' of five shots.',drill:'Rehearse the change at address, then film the next five from the same spot.'}}
+ return {fix:'Repeat your address routine.',why:'The five clips did not establish a repeated setup change from the available measurements.',drill:'Pick a target, aim the clubface, then set your feet. Check whether your next five start on that line.'}
+}
+const strikes=['Solid','Thin','Heavy'];
+const allMarked=()=>practice.shots.length===5&&practice.shots.every(s=>strikes.includes(s.strike));
+let reviewVersion=0;
+function comparison(){
+ const metrics=[
+  {name:'stance width at address',key:'stance',unit:'× shoulder width',noise:.12,phase:0},
+  {name:'shoulder tilt at address',key:'stilt',unit:'°',noise:4,phase:0},
+  {name:'sideways hip travel at impact',key:'hips',unit:'% of torso length',noise:8,phase:2},
+  {name:'vertical head movement at impact',key:'headDown',unit:'% of torso length',noise:8,phase:2}
+ ];
+ let best;
+ for(const m of metrics){
+  const rows=practice.shots.flatMap((s,i)=>{
+   if(!s.tracked)return [];
+   const row=s.movement?.find(f=>f.label==='Impact');
+   const v=m.phase===0?s.issues?.find(f=>f.k===m.key)?.v:row?.reliable?.[m.key]?Math.abs(row[m.key]):null;
+   return Number.isFinite(v)?[{v,i,strike:s.strike}]:[]
+  });
+  const solid=rows.filter(r=>r.strike==='Solid');
+  for(const strike of ['Thin','Heavy']){
+   const misses=rows.filter(r=>r.strike===strike);
+   if(!solid.length||!misses.length)continue;
+   const mean=g=>avg(g.map(r=>r.v)),sa=mean(solid),ma=mean(misses);
+   const gap=ma>sa?Math.min(...misses.map(r=>r.v))-Math.max(...solid.map(r=>r.v)):Math.min(...solid.map(r=>r.v))-Math.max(...misses.map(r=>r.v));
+   const score=gap/m.noise;if(score<1||best&&score<=best.score)continue;
+   const near=(g,v)=>g.reduce((a,b)=>Math.abs(a.v-v)<=Math.abs(b.v-v)?a:b);
+   best={...m,score,solid:near(solid,sa),miss:near(misses,ma),counts:[solid.length,misses.length]}
+  }
+ }
+ return best
+}
+function localCue(diff){
+ if(practice.shots.every(s=>s.strike==='Solid'))return {fix:'Keep your setup for the next five.',why:'You marked all five strikes solid.',drill:'Use the same ball position and target, then see whether you can repeat the contact.'};
+ if(!diff)return measuredCue();
+ const ref=diff.solid.i+1;
+ return {fix:diff.phase===0?'Rehearse the address position from shot '+ref+'.':'Rehearse the movement from your solid shot '+ref+'.',why:'Compare '+diff.name+' in the two frames below.',drill:'Film five more from the same spot and count your solid strikes again.'}
+}
+function setupExample(){
+ return '<figure class="card"><h3>Where to play your 7-iron</h3><div class="stance-guide" role="img" aria-label="Face-on example: ball just to the lead side of the midpoint between the feet"><span>Trail foot</span><i aria-hidden="true"></i><span>Lead foot</span></div><figcaption>Start near the middle of your stance, a touch towards your lead foot (the foot nearer the target). The dashed line marks the middle. Use this as a starting point.</figcaption></figure>'
+}
+function compareHTML(d){
+ if(!d)return '<p>'+(!practice.shots.some(s=>s.tracked)?'No skeleton measurements were available for this set.':!practice.shots.some(s=>s.strike==='Solid')?'No solid strike in this set to use as a reference.':practice.shots.every(s=>s.strike==='Solid')?'All five were solid. Keep this setup as your reference.':'The tracked positions showed no clear separation between the strike groups.')+'</p>';
+ return '<h3>Compare '+esc(d.name)+'</h3><div class="pair">'+[d.solid,d.miss].map(r=>'<figure><div class="phase-frame"><img style="transform:translateX(-'+(d.phase*100/3)+'%)" src="'+esc(practice.shots[r.i].strip)+'" alt="Skeleton at estimated '+(d.phase?'impact':'address')+'"></div><figcaption>Shot '+(r.i+1)+' · '+r.strike+'<br><b>'+r1(r.v)+' '+d.unit+'</b></figcaption></figure>').join('')+'</div><small>Face-on estimates. Compared '+d.counts[0]+' solid and '+d.counts[1]+' '+d.miss.strike.toLowerCase()+' shot'+(d.counts[1]>1?'s':'')+'.</small>'
+}
+function vPractice(){
+ const n=practice.shots.length,done=n===5,ready=allMarked(),d=ready&&comparison(),cue=ready&&(practice.cue||localCue(d));
+ const disabled=practiceBusy?' disabled':'';
+ const input=(id,label,multiple=false)=>'<label class="btn go" for="'+id+'">'+label+'</label><input type="file" id="'+id+'" accept="video/*" '+(multiple?'multiple ':'')+'hidden'+disabled+'>';
+ return '<div class="card"><small>7-iron · '+n+' of 5 shots</small><h2>'+(done?'How did each strike feel?':'Film five swings')+'</h2>'+
+ (done?practice.shots.map((s,i)=>'<div class="strike-row" role="group" aria-label="Shot '+(i+1)+'"><strong>Shot '+(i+1)+'</strong>'+strikes.map(k=>'<button data-act="strike" data-i="'+i+'" data-value="'+k+'" aria-pressed="'+(s.strike===k)+'">'+k+'</button>').join('')+'</div>').join(''):
+ '<p>Set your phone face on at hand height. Include both feet, the ball and the whole club. Start your phone camera, hit five shots, then come back once.</p>'+
+ (practice.previous?'<p class="prio">'+esc(practice.previous)+'</p>':'')+
+ '<div class="btns">'+(!n?input('practice-set','Choose five-shot video'):'')+input('practice-files',n?'Add remaining clips':'Choose separate clips',true)+'</div>')+
+ '<p id="qk-step" role="status">'+esc(practiceStatus)+'</p>'+(practiceError?'<p role="alert">'+esc(practiceError)+'</p>':'')+'</div>'+
+ (!practiceBusy?movieControls():'')+(ready?'<section class="card"><h2>One thing for your next five</h2><p><b>'+esc(cue.fix)+'</b></p><p>'+esc(cue.why)+'</p><p>'+esc(cue.drill)+'</p>'+compareHTML(d)+'<p><button data-act="freshpractice">Start another five</button></p></section>':'')+setupExample()+
+ (!done?'<details class="card"><summary>'+(practice.grip?'Grip photo added':'Add a grip close-up')+'</summary><input id="practice-grip" type="file" accept="image/*" '+disabled+'></details>':'')+
+ (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')+'<p><a href="#today">More training tools</a></p>'
+}
+async function picture(src){
+ const im=new Image();im.src=src;await im.decode();return im
+}
+async function shotStrip(frames,tracked){
+ const c=document.createElement('canvas');c.width=900;c.height=260;const ctx=c.getContext('2d');
+ const picks=tracked?[0,2,4]:[0,3,6];
+ for(const [i,k] of picks.entries()){const im=await picture(frames[k].ov||frames[k].url),scale=Math.min(300/im.width,260/im.height);
+ ctx.drawImage(im,300*i+(300-im.width*scale)/2,(260-im.height*scale)/2,im.width*scale,im.height*scale)}
+ return c.toDataURL('image/jpeg',.77)
+}
+async function coachFive(version){
+ if(!sample||!imgMax)return;
+ practiceStatus='Reviewing your five shots…';render();
+ const c=document.createElement('canvas');c.width=900;c.height=260*5+(practice.grip?480:0);const ctx=c.getContext('2d');
+ for(const [i,s] of practice.shots.entries())ctx.drawImage(await picture(s.strip),0,i*260);
+ if(practice.grip){const im=await picture(practice.grip),scale=Math.min(900/im.width,480/im.height);ctx.drawImage(im,0,1300,im.width*scale,im.height*scale)}
+ if(version!==reviewVersion)return;
+ const data=practice.shots.map(({issues,movement,tracked,strike},i)=>({shot:i+1,issues,movement,tracked,strike}));
+ const result=await sample.json(COACH_RULES+' Review five face-on 7-iron shots, one row per shot. Tracked rows show estimated address, top and impact. Untracked rows are time samples. Address measurements compare with approximate ranges. Use the reported solid, thin and heavy labels. Compare like phases. Where a measured contrast is supplied, explain that contrast and the same shots. Avoid causal claims, inferred rotations or invented differences. Contrast: '+JSON.stringify(comparison())+'. Discuss grip only if details are visible. Never infer pressure or ball flight. Give one change, cite which shots support it and a simple rehearsal. If all five are solid, reinforce a repeatable feature. If uncertain, say so. JSON {fix,why,drill}, short strings. Grip close-up included: '+Boolean(practice.grip)+'. Measurements: '+JSON.stringify(data),{images:[await new Promise(r=>c.toBlob(r,'image/jpeg',.84))],modelTier:'default',cache:false});
+ if(version===reviewVersion&&['fix','why','drill'].every(k=>typeof result?.[k]==='string'&&result[k].trim())){practice.cue=result;keepPractice()}
+}
+let movie=null;
+function clearMovie(){if(movie)URL.revokeObjectURL(movie.url);movie=null}
+function movieControls(){
+ if(!movie)return '';
+ return '<div class="card"><h3>Find the five strikes</h3><p>Scrub to each contact in order and tap Mark. The player stays here.</p><video id="set-player" playsinline controls preload="auto" style="width:100%" src="'+esc(movie.url)+'"></video><div class="btns"><button data-act="markmovie">Mark shot <span id="mark-next">'+(movie.times.length+1)+'</span></button><button data-act="undomark">Undo mark</button><button data-act="cancelmovie">Choose another video</button></div></div>'
+}
+// Find isolated impact sounds. Ambiguous recordings go to the same-screen marker.
+function impactSounds(samples,rate){
+ const step=Math.max(1,Math.round(rate*.02)),scores=[];
+ let baseline=.001;
+ for(let i=1;i+step<samples.length;i+=step){
+  let energy=0;for(let j=i;j<i+step;j+=2)energy+=Math.abs(samples[j]-samples[j-1]);
+  energy=energy*2/step;scores.push({t:i/rate,v:energy/Math.max(.001,baseline),energy});
+  baseline=.92*baseline+.08*energy
+ }
+ const peaks=[];
+ for(const q of scores.filter(x=>x.v>5&&x.energy>.002).sort((a,b)=>b.v-a.v)){
+  if(peaks.every(p=>Math.abs(q.t-p.t)>2.8))peaks.push(q);
+  if(peaks.length===6)break
+ }
+ if(peaks.length<5||peaks[5]&&peaks[5].v>.6*peaks[4].v)return [];
+ return peaks.slice(0,5).sort((a,b)=>a.t-b.t).map(p=>p.t)
+}
+async function readSetMovie(file){
+ if(practiceBusy||practice.shots.length)return;
+ clearMovie();practiceBusy=true;practiceStatus='Finding the five strikes…';practiceError='';render();
+ let times=[],audio;
+ try{
+  if(file.size<=100*1024*1024){audio=new AudioContext({sampleRate:16000});const decoded=await audio.decodeAudioData(await file.arrayBuffer());times=impactSounds(decoded.getChannelData(0),decoded.sampleRate)}
+ }catch{}finally{if(audio)await audio.close().catch(()=>{});practiceBusy=false;practiceStatus=''}
+ movie={file,url:URL.createObjectURL(file),times:[]};
+ if(times.length===5)await processMovie(times);else render()
+}
+async function processMovie(times){
+ const file=movie.file;const windows=times.map((t,i)=>({start:Math.max(0,t-2,i?(t+times[i-1])/2:0),end:Math.min(t+1.1,i<4?(t+times[i+1])/2:Infinity)}));
+ movie.times=[];await addPractice(Array(5).fill(file),windows);
+ if(practice.shots.length===5)clearMovie();
+ else{practice.shots=[];keepPractice();practiceError='Could not track all five swings in those windows. Mark the contacts or choose separate clips.'}
+ render()
+}
+async function addPractice(files,windows=null){
+ if(practiceBusy)return;practiceBusy=true;practiceError='';render();
+ try{
+ if(!windows)clearMovie();
+ for(const [index,file] of files.slice(0,5-practice.shots.length).entries()){
+  const swing={frames:[],club:'7 iron',view:'Face on'},quick={};
+  practiceStatus='Reading shot '+(practice.shots.length+1)+'…';
+  try{await runQuick(file,swing,quick,windows?.[index]);if(quick.err||!quick.res)throw new Error(quick.err||'Try that clip again.');
+   const tracked=!quick.res.noTrack,strip=await shotStrip(swing.frames,tracked);
+   practice.shots.push({strip,tracked,issues:quick.res.setupIssues,movement:swing.track||[]});keepPractice()
+  }finally{for(const frame of swing.frames){URL.revokeObjectURL(frame.url);if(frame.ov)URL.revokeObjectURL(frame.ov)}}
+ }
+ }catch(e){practiceError=e.message||'Try another clip.'}finally{practiceStatus='';practiceBusy=false;render()}
+}
+async function addGrip(file){
+ if(practiceBusy)return;practiceBusy=true;practiceError='';render();const url=URL.createObjectURL(file);
+ try{const im=await picture(url),c=await toCanvas(im);practice.grip=c.toDataURL('image/jpeg',.72);keepPractice()}
+ catch{practiceError='Could not read that photo. Try a JPEG.'}finally{URL.revokeObjectURL(url);practiceBusy=false;render()}
+}
 
 function vSwing(){
  const lab=['Address','Takeaway','Top','Transition','Delivery','Impact','Release','Finish'];
@@ -735,14 +894,14 @@ function vProfile(){
  <div class="card"><h2>Plan</h2><p>The full research and reasoning behind this app: <a href="https://claude.ai/artifact/2rXdAy6AczLFq2ptzweJvK">Rowan's fast-track golf plan</a>.</p></div>`}
 
 /* ---------- render ---------- */
-const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'today'};
+const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'practice'};
 const chartObservers=[];
 function render(){
  chartObservers.splice(0).forEach(o=>o.disconnect());
  const oldVideo=$('#sw-v');if(oldVideo?.readyState&&oldVideo.src===sw.url)sw.time=oldVideo.currentTime;
- const v=cur();$('#ttl').textContent=VIEWS[v];
+ const v=cur();document.body.classList.toggle('practice',v==='practice');$('#ttl').textContent=VIEWS[v];
  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
- $('#view').innerHTML=({today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
+ $('#view').innerHTML=({practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
  if(v==='progress'){
   const app=sessions.filter(fullNine).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
   if(app.length>1)line('ch-app',app,'m');
@@ -759,6 +918,19 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
  try{await (ACT[a]||(()=>{}))(b,e)}catch(err){console.error(err);toast(err?.message||'Something went wrong')}});
 const ACT={
+ cancelmovie:()=>{clearMovie();practiceError='';render()},
+ undomark:()=>{if(movie){movie.times.pop();$('#mark-next').textContent=movie.times.length+1}},
+ markmovie:async()=>{const player=$('#set-player');if(!player||!movie||practiceBusy)return;const t=player.currentTime;
+  if(!t||movie.times.length&&t<=movie.times[movie.times.length-1]+1){toast('Move to the next strike first');return}
+  movie.times.push(t);if(movie.times.length===5)await processMovie([...movie.times]);else $('#mark-next').textContent=movie.times.length+1
+ },
+ strike:async b=>{
+  const shot=practice.shots[Number(b.dataset.i)],value=b.dataset.value;
+  if(practice.shots.length!==5||!shot||!strikes.includes(value)||shot.strike===value)return;
+  const version=++reviewVersion;shot.strike=value;practice.cue=null;practiceStatus='';practiceError='';keepPractice();render();
+  if(allMarked())try{await coachFive(version)}catch{if(version===reviewVersion)practiceError='Image review unavailable. Showing the local review.'}finally{if(version===reviewVersion){practiceStatus='';render()}}
+ },
+ freshpractice:()=>{if(practiceBusy||!allMarked())return;reviewVersion++;practiceStatus='';practice={...freshSet(),previous:(practice.cue||localCue(comparison())).fix};practiceError='';keepPractice();render()},
  trialsave:()=>{
   if(!trial.plan?.trim()||!trialResult(trial)){toast('Enter the test plan and both counts first');return}
   if(draft&&draft.date!==today()){editing=draft;location.hash='#log';toast('Save the older session first. Your test is kept here.');return}
@@ -860,6 +1032,9 @@ document.addEventListener('change',e=>{
  if(t.id==='seven-shot'&&t.files.length&&draft){const fl=[...t.files];t.value='';readShots(fl,{entry:draft,st:'#seven-st',club:'7 iron'})}
  if(t.dataset.hire!=null&&draft){draft.hire=t.checked;saveDraft()}
  if(t.id==='st-file'&&t.files[0]){runSetup(t.files[0]);t.value=''}
+ if((t.id==='practice-files'||t.id==='practice-camera')&&t.files.length)addPractice([...t.files]);
+ if(t.id==='practice-set'&&t.files[0])readSetMovie(t.files[0]);
+ if(t.id==='practice-grip'&&t.files[0])addGrip(t.files[0]);
  if(t.id==='qk-file'&&t.files[0]){const f=t.files[0];t.value='';runQuick(f)}
  if(t.id==='sw-file'&&t.files[0]){
   sw.revision++;if(sw.url)URL.revokeObjectURL(sw.url);sw.frames.forEach(f=>URL.revokeObjectURL(f.url));
@@ -1084,7 +1259,7 @@ sortS();render();sync('This device');
  },err=>{clearTimeout(to);sync('Could not sync');console.warn(err)});
  refreshIdle()})();
 function refreshIdle(){
- if((cur()==='swing'&&sw.url)||(cur()==='today'&&draft)||document.querySelector('#view :focus'))return;
+ if((cur()==='practice'&&movie)||(cur()==='swing'&&sw.url)||(cur()==='today'&&draft)||document.querySelector('#view :focus'))return;
  render()
 }
 }
