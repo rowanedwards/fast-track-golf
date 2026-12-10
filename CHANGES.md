@@ -60,3 +60,9 @@ Physical iPhone slow-motion HEVC decoding and the hosted Claude database, image 
 Integrated the setup and swing tracker with offline sessions and prior reliability fixes. Setup gives clubface-first alignment and two repeatable filming positions. Tracking uses camera-plane measurements and your own reference. Wrong-view photos prompt a retake. No foot-pressure estimates or generic pass/fail posture grades. Frame displacement uses first-frame torso length, with low-visibility frames omitted. Prior sessions retain their original unit labels. The new five-shot address test saves the club, target, cue and before/after counts and includes the result in session coaching.
 
 Filming and alignment references: [Titleist filming guide](https://www.titleist.com.au/teamtitleist/team-titleist/f/golf-tips/54984/online-golf-instruction-how-to-film-your-swing/296716) and [Titleist aim and alignment](https://www.titleist.com/learning-lab/performance/full-swing-aim-and-alignment-in-golf).
+
+## 10 Dec 2026 (Claude): live camera coach
+- New `live.html` + `coach.mjs`: opens the phone camera, draws the skeleton live, detects each full swing (address pause, top, strike, finish), then speaks one cue and shows a slow replay. One focus at a time until it is fixed. Rules only, no Claude call, works offline once loaded.
+- Needs a normal HTTPS site (GitHub Pages). It cannot run inside the Claude artifact because the artifact viewer blocks the camera. `index.html` is untouched.
+- `mp/pose_full.task` and `mp/pose_lite.task` are binary models for the live page (lite is the automatic fallback under about 11 fps).
+- Tested in headless Chromium with a fake camera (real tracker on a still person) and simulated swings. Not yet tested on an iPhone or on a real swing; thresholds in `coach.mjs` will need tuning from real footage.
