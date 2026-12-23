@@ -1,3 +1,13 @@
+# 23 December 2026, swing coach rebuilt around the replay (Claude, at Rowan's request)
+- New first screen: Film or Upload, one swing in, then the replay with the skeleton, one fix, a drill and anything else worth a look. No camera angle or key position to pick: the app works both out.
+- The replay is cut to the golfer and marks the problem on the body: red joints, a green line or ring where they should be. It pauses there. Tap any tip to jump to it. Slow motion, scrubbing, key positions, hand path.
+- Compare with a pro: tap a pro to see both swings side by side, matched position by position, or lay their skeleton over yours. Lists the biggest measured differences. Pro clips are added once from a video and kept. Any swing of your own can be saved as your best and compared too.
+- Hands-free: the page's camera watches, spots the swing, speaks a cue, shows the replay, then goes back to watching. Needs a browser that gives the page the camera. The Claude phone app does not, so it says so and points to Film.
+- Fixed: Quick check took the highest hands in the clip as the top of the swing. On a real down-the-line clip that was the finish, so "Top", "Delivery", "Impact" and its numbers were wrong. The new engine looks for the strike between two high points. Quick check itself is no longer the way in; it remains under Plan, More tools.
+- The tracker model is kept on the phone after the first load, uses the graphics chip when it can, and a failure now shows its reason and still gives a replay.
+- `coach.mjs`: "weight stays back" now triggers under about 4 cm of hip movement towards the target at impact (was 1.5 cm). Published tour averages are about 12 cm with irons.
+- Not yet checked: a real iPhone, a real face-on video (face-on rules are tested with simulated swings), Claude's live answers in the new screens.
+
 # Five-shot strike review
 - Import one continuous recording or five individual clips. Mark Solid, Thin or Heavy for all five on the same screen. Compare estimated skeleton positions, carry one cue into the next set and check the 7-iron ball-position example.
 

@@ -205,7 +205,7 @@ export class Coach {
       if (a.nose && headTop) { m.headBack = pct((headTop.x - a.nose.x) * backDir); if (m.headBack > 13) add('headBack', (m.headBack - 13) / 8 + 0.4); }
       if (a.nose && headImp) { m.headFwd = pct((headImp.x - a.nose.x) * tg); if (m.headFwd > 11) add('headFwd', (m.headFwd - 11) / 8 + 0.4); }
       if (hipTop) { m.sway = pct((hipTop.x - a.hp.x) * backDir); if (m.sway > 10) add('sway', (m.sway - 10) / 7 + 0.4); }
-      if (hipImp) { m.shift = pct((hipImp.x - a.hp.x) * tg); if (m.shift < 3) add('hangBack', (3 - m.shift) / 7 + 0.4); }
+      if (hipImp) { m.shift = pct((hipImp.x - a.hp.x) * tg); if (m.shift < 8) add('hangBack', (8 - m.shift) / 9 + 0.3); }
       const P = top.P, lead = (a.P[11].x - a.P[12].x) * tg > 0 ? [11, 13, 15] : [12, 14, 16];
       if (P && lead.every(i => P[i] && P[i].v > 0.6)) { m.leadArm = angAt(P[lead[0]], P[lead[1]], P[lead[2]]); if (m.leadArm < 135) add('armBend', (135 - m.leadArm) / 25 + 0.3); }
     } else {

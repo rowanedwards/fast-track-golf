@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fast-track golf</title>
+<meta name="claude:search" content="A golf swing coach for the phone. Film or upload a swing and it plays back with the skeleton drawn on, marks what to fix, and puts it side by side with a pro. Also holds the practice plan, session log and progress charts. Deep green with a flag red accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -73,20 +74,20 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .warn{color:var(--warn)}details summary{cursor:pointer;font-weight:600;min-height:32px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(min-width:600px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.frames{grid-template-columns:repeat(6,minmax(0,1fr))}}
-.nav{grid-template-columns:repeat(6,1fr)}
-body.practice .nav{display:none}
+
 .practice-photo{max-width:100%;height:auto;display:block}
 .strike-row,.pair{display:grid;align-items:center;gap:5px}.strike-row{grid-template-columns:auto repeat(3,1fr);margin:6px 0}.strike-row button{padding:6px}.strike-row [aria-pressed=true]{background:var(--green);color:white}.pair{grid-template-columns:1fr 1fr}.pair figure,.card figure,figure.card{margin:0 0 12px}.phase-frame{overflow:hidden}.phase-frame img{display:block;width:300%;max-width:none}.stance-guide{background:#e5efe6;color:#183328;margin:12px 0;padding:18px 8%;display:flex;justify-content:space-between;position:relative}.stance-guide span{border-bottom:5px solid #294c3e}.stance-guide:before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:2px dashed #597065}.stance-guide i{position:absolute;left:55%;top:35%;width:16px;height:16px;border-radius:50%;background:white;border:2px solid #31543f}
 </style>
+<link rel="stylesheet" href="swing-ui.css">
 </head>
 <body>
 <header class="top"><div class="row"><div><small class="mute">Rowan's fast-track plan</small><h1 id="ttl">Today</h1></div><span id="sync" class="pill">Loading…</span></div></header>
-<main class="wrap" id="view"><div class="card"><p>Loading your plan…</p></div></main>
+<main id="studio" hidden></main>
+<div class="wrap" id="view" role="main"><div class="card"><p>Loading your plan…</p></div></div>
 <nav class="nav" id="nav">
-<a href="#practice" data-v="practice">Film swings</a>
-<a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Today</a>
+<a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5 22 7v10l-6-3.5"/></svg>Coach</a>
+<a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Plan</a>
 <a href="#log" data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Log</a>
-<a href="#swing" data-v="swing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Swing</a>
 <a href="#progress" data-v="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Progress</a>
 <a href="#profile" data-v="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Me</a>
 </nav>
@@ -121,7 +122,7 @@ const TYPES={
  play:{name:'Play 18',min:150,sub:'Full routine, every shot counts'}
 };
 const ROT=['approach','change','short','wedges','play'];
-const VIEWS={practice:'Film your swing',today:'Today',log:'Log a session',swing:'Swing check',progress:'Progress',profile:'Me'};
+const VIEWS={coach:'Swing coach',practice:'Five-shot practice',today:'Today',log:'Log a session',swing:'Setup and frames',progress:'Progress',profile:'Me'};
 const BENCH=[['Driver distance','285 yd','259 yd'],['Fairways hit','50%','48%'],['Greens per round','10.6','5.8'],['Approach proximity','65 ft (20 m)','104 ft (32 m)'],['Up and down inside 50 yd','54%','39%'],['Three-putts per round','0.9','1.5'],['Doubles or worse per round','0.27','2.88']];
 const COACH_RULES=`You are the golf coach in Rowan's fast-track program toward a scratch handicap. He practises 4 to 5 times a week at X Golf (a simulator bay in Perth) and films swings on his phone.
 Coaching principles you must follow:
@@ -357,7 +358,8 @@ function vToday(){
   ${live&&live.type===type?`<div class="btns"><button class="sm" data-act="timer" data-i="${i}" data-m="${x.m}"><span class="timer" id="tm-${i}" style="font-size:18px">${timers[i]?'Stop':'Timer '+x.m+':00'}</span></button><button class="sm" data-act="doneb" data-i="${i}">${doneB[i]?'Undo':'Done'}</button></div>`:''}
  </div>`).join('')}
  ${!(live&&live.type===type)?'<p class="mute">Start the session to unlock scoring and timers.</p>':''}</div>
- ${retest!=null&&type!=='baseline'?`<p class="mute">Next retest ${retest>0?'in '+retest+' days':'is due now'}. Every 4 weeks we repeat the baseline to see what moved.</p>`:''}`}
+ ${retest!=null&&type!=='baseline'?`<p class="mute">Next retest ${retest>0?'in '+retest+' days':'is due now'}. Every 4 weeks we repeat the baseline to see what moved.</p>`:''}
+ <div class="card"><h2>More tools</h2><div class="btns"><a class="btn" style="text-decoration:none" href="#practice">Five-shot practice</a><a class="btn" style="text-decoration:none" href="#swing">Setup photo and frames</a></div></div>`}
 
 function sessForm(s){
  const sc=scoreOf(s);
@@ -721,7 +723,7 @@ function vPractice(){
  '<p id="qk-step" role="status">'+esc(practiceStatus)+'</p>'+(practiceError?'<p role="alert">'+esc(practiceError)+'</p>':'')+'</div>'+
  (!practiceBusy?movieControls():'')+(ready?'<section class="card"><h2>One thing for your next five</h2><p><b>'+esc(cue.fix)+'</b></p><p>'+esc(cue.why)+'</p><p>'+esc(cue.drill)+'</p>'+compareHTML(d)+'<p><button data-act="freshpractice">Start another five</button></p></section>':'')+setupExample()+
  (!done?'<details class="card"><summary>'+(practice.grip?'Grip photo added':'Add a grip close-up')+'</summary><input id="practice-grip" type="file" accept="image/*" '+disabled+'></details>':'')+
- (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')+'<p><a href="#today">More training tools</a></p>'
+ (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')
 }
 async function picture(src){
  const im=new Image();im.src=src;await im.decode();return im
@@ -894,14 +896,15 @@ function vProfile(){
  <div class="card"><h2>Plan</h2><p>The full research and reasoning behind this app: <a href="https://claude.ai/artifact/2rXdAy6AczLFq2ptzweJvK">Rowan's fast-track golf plan</a>.</p></div>`}
 
 /* ---------- render ---------- */
-const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'practice'};
+const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'coach'};
 const chartObservers=[];
 function render(){
  chartObservers.splice(0).forEach(o=>o.disconnect());
  const oldVideo=$('#sw-v');if(oldVideo?.readyState&&oldVideo.src===sw.url)sw.time=oldVideo.currentTime;
- const v=cur();document.body.classList.toggle('practice',v==='practice');$('#ttl').textContent=VIEWS[v];
+ const v=cur();$('#ttl').textContent=VIEWS[v];
  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
- $('#view').innerHTML=({practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
+ $('#view').hidden=v==='coach';
+ $('#view').innerHTML=({coach:()=>'',practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
  if(v==='progress'){
   const app=sessions.filter(fullNine).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
   if(app.length>1)line('ch-app',app,'m');
@@ -910,7 +913,7 @@ function render(){
  if(v==='swing')bindVideo();
  for(const k in timers)tick(k)}
 function sync(t){$('#sync').textContent=t}
-window.addEventListener('hashchange',()=>{pickType=null;render();scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{pickType=null;render();window.dispatchEvent(new Event('ftg:view'));scrollTo(0,0)});
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
@@ -1221,6 +1224,9 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}
  b.disabled=false}
 
+/* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
+window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,
+ setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);
 sortS();render();sync('This device');
@@ -1264,5 +1270,6 @@ function refreshIdle(){
 }
 }
 </script>
+<script type="module" src="swing-ui.mjs"></script>
 </body>
 </html>

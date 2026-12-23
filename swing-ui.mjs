@@ -1,0 +1,443 @@
+// The swing coach: film or upload, watch it back with the skeleton and the fix drawn on it, compare it with a pro.
+import * as E from './swing-engine.mjs';
+import * as V from './swing-video.mjs';
+import { Coach } from './coach.mjs';
+
+const root = document.getElementById('studio'), host = window.FTG;
+const $ = s => root.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const CLUBS = { driver: 'Driver', iron: 'Iron', wedge: 'Wedge' }, VIEWN = { face: 'Face on', dtl: 'Down the line' };
+const cfg = Object.assign({ club: 'iron', speed: 0.25, skel: true, trace: false }, LS.get('ftg-coach-cfg', {}));
+const saveCfg = () => LS.set('ftg-coach-cfg', cfg);
+const BEST = 'My best swing';
+// Free slow motion videos to record a clip from. Rowan records them on his own phone; no footage ships with the app.
+const PROS = [
+  { name: 'Rory McIlroy', links: [['Iron, face on', 'ro7RZErg7ng'], ['Slow motion', 'xE0fwUUopZY']] },
+  { name: 'Scottie Scheffler', links: [['Slow motion', 'Ui_B_wc-_to']] },
+  { name: 'Adam Scott', links: [['Iron, face on', 'd9Nqv4v1hLA']] },
+  { name: 'Nelly Korda', links: [['Iron and driver', '-_n1jPTK41s'], ['Slow motion', 'Yt_MYqMgrfo']] }
+];
+const ICON = {
+  film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5 22 7v10l-6-3.5"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
+};
+
+/* ---------- where swings are kept: this device first, then Rowan's private database ---------- */
+let db = null, assets = null, sample = null, imgMax = 0;
+const list = new Map(); // id -> record. rec.col is 'swings' or 'pros'
+const loaded = new Map(); // id -> playable swing
+const gone = new Set(LS.get('ftg-coach-gone', []));
+const idb = () => new Promise((y, n) => { const r = indexedDB.open('ftg-swings', 1); r.onupgradeneeded = () => { r.result.createObjectStore('rec', { keyPath: 'id' }); r.result.createObjectStore('img'); }; r.onsuccess = () => y(r.result); r.onerror = () => n(r.error); });
+async function local(store, mode, fn) { try { const d = await idb(); return await new Promise((y, n) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => y(q && q.result); t.onerror = () => n(t.error); t.onabort = () => n(t.error); }); } catch (e) { console.warn('device storage', e); return null; } }
+const clean = o => JSON.parse(JSON.stringify(o));
+function record(sw, more) {
+  return clean({ id: uid(), at: Date.now(), view: sw.view, club: sw.club, slow: sw.slow, w: sw.w, h: sw.h, tracked: sw.tracked, keys: sw.keys, an: sw.an, times: sw.frames.map(f => Math.round(f.t * 1000) / 1000), poses: sw.tracked ? E.packPoses(sw.frames, sw.w, sw.h) : '', ...more });
+}
+async function keepSwing(sw, more) {
+  const rec = record(sw, more); list.set(rec.id, rec); loaded.set(rec.id, sw); trimLoaded(rec.id);
+  const blobs = []; for (const s of sw.sheets) blobs.push(await V.blobOf(s, 0.8));
+  const th = await V.blobOf(V.stillOf(sw, sw.keys[sw.tracked ? 'top' : 'address'], 0.55), 0.75);
+  rec.count = blobs.length; thumbs.set(rec.id, URL.createObjectURL(th));
+  const all = [...blobs, th]; for (let i = 0; i < all.length; i++) await local('img', 'readwrite', s => s.put(all[i], rec.id + '/' + (i < blobs.length ? i : 'th')));
+  await local('rec', 'readwrite', s => s.put(rec)); push(rec, blobs, th); return rec;
+}
+async function touch(rec) { await local('rec', 'readwrite', s => s.put(rec)); if (db && rec.synced) queue(rec.id, () => db.collection(rec.col).doc(rec.id).set(cloud(rec))); }
+const cloud = r => { const c = clean(r); delete c.synced; delete c.id; delete c.col; return c; };
+const lanes = new Map(); function queue(id, fn) { const p = (lanes.get(id) || Promise.resolve()).then(fn).catch(e => console.warn('cloud save', e)); lanes.set(id, p); return p; }
+function push(rec, blobs, th) {
+  if (!db || !assets || rec.synced) return;
+  return queue(rec.id, async () => {
+    if (rec.synced || !list.has(rec.id)) return;
+    blobs = blobs || await Promise.all(Array.from({ length: rec.count }, (_, i) => local('img', 'readonly', s => s.get(rec.id + '/' + i)))); th = th || await local('img', 'readonly', s => s.get(rec.id + '/th'));
+    if (!blobs.every(Boolean) || !th) return;
+    const ids = []; for (const b of [...blobs, th]) ids.push((await assets.upload(b)).id);
+    rec.thumb = ids.pop(); rec.sheets = ids; await db.collection(rec.col).doc(rec.id).set(cloud(rec)); rec.synced = true; await local('rec', 'readwrite', s => s.put(rec));
+  });
+}
+async function drop(rec) {
+  list.delete(rec.id); loaded.delete(rec.id); gone.add(rec.id); LS.set('ftg-coach-gone', [...gone].slice(-300));
+  await local('rec', 'readwrite', s => s.delete(rec.id)); for (const k of [...Array(rec.count || 2).keys(), 'th']) await local('img', 'readwrite', s => s.delete(rec.id + '/' + k));
+  if (db) queue(rec.id, async () => { await db.collection(rec.col).doc(rec.id).delete(); for (const a of [...(rec.sheets || []), rec.thumb]) if (a) await assets?.delete(a).catch(() => {}); });
+}
+const thumbs = new Map();
+async function thumbOf(rec) { if (thumbs.has(rec.id)) return thumbs.get(rec.id); const b = await local('img', 'readonly', s => s.get(rec.id + '/th')); const u = b ? URL.createObjectURL(b) : rec.thumb ? '/_blob/' + encodeURIComponent(rec.thumb) : ''; if (u) thumbs.set(rec.id, u); return u; }
+function trimLoaded(keepId) { for (const k of [...loaded.keys()]) { if (loaded.size <= 4) break; if (k !== keepId && k !== ui.id && k !== ui.proId) loaded.delete(k); } } // frames are big: keep only a few in memory
+async function load(rec) {
+  if (loaded.has(rec.id)) return loaded.get(rec.id);
+  const sheets = [];
+  for (let i = 0; i < (rec.count || 0); i++) {
+    const b = await local('img', 'readonly', s => s.get(rec.id + '/' + i)), im = new Image(), src = b ? URL.createObjectURL(b) : rec.sheets?.[i] ? '/_blob/' + encodeURIComponent(rec.sheets[i]) : '';
+    if (!src) throw new Error('The pictures for this swing are on another device.'); im.src = src; await im.decode(); sheets.push(im);
+  }
+  const P = rec.poses ? E.unpackPoses(rec.poses, rec.w, rec.h) : [], sw = { view: rec.view, club: rec.club, slow: rec.slow, w: rec.w, h: rec.h, tracked: rec.tracked, keys: rec.keys, an: rec.an, sheets, frames: rec.times.map((t, i) => ({ t, P: P[i] || null })) };
+  loaded.set(rec.id, sw); trimLoaded(rec.id); return sw;
+}
+const mine = () => [...list.values()].filter(r => r.col === 'swings').sort((a, b) => b.at - a.at);
+const proClips = name => name === BEST ? mine().filter(r => r.best) : [...list.values()].filter(r => r.col === 'pros' && r.name === name).sort((a, b) => b.at - a.at);
+const proNames = () => [...new Set([...(mine().some(r => r.best) ? [BEST] : []), ...[...list.values()].filter(r => r.col === 'pros').map(r => r.name), ...PROS.map(p => p.name)])];
+
+/* ---------- the player: one swing, or yours beside a pro's ---------- */
+class Player {
+  constructor() { this.pos = 0; this.playing = false; this.me = this.pro = null; this.hold = 0; this.focus = null; this.tick = this.tick.bind(this); this.ro = new ResizeObserver(() => this.draw()); }
+  mount(cv) { this.ro.disconnect(); this.cv = cv; this.g = cv.getContext('2d'); this.ro.observe(cv.parentElement); this.draw(); }
+  set(me, pro) { this.me = me; this.pro = pro || null; this.pos = me.keys.address; this.focus = null; this.hold = 0; }
+  play(on) { this.playing = on; if (on) { if (this.pos >= this.me.frames.length - 1.01) this.pos = 0; this.last = performance.now(); requestAnimationFrame(this.tick); } this.changed?.(); }
+  go(i, focus) { this.playing = false; this.pos = i; this.focus = focus ?? null; this.draw(); this.changed?.(); }
+  tick(now) {
+    if (!this.playing || !this.cv?.isConnected) { this.playing = false; return; }
+    const dt = Math.max(0, Math.min(120, now - this.last)) / 1000; this.last = now;
+    if (this.hold > 0) this.hold -= dt;
+    else {
+      const f = this.me.frames, i = Math.min(f.length - 2, Math.floor(this.pos)), gap = Math.max(0.004, (f[i + 1].t - f[i].t) / this.me.slow), next = this.pos + dt * cfg.speed / gap;
+      const stop = this.stops().find(s => this.pos < s && next >= s);
+      if (stop != null) { this.pos = stop; this.hold = 1.6; } else this.pos = next;
+      if (this.pos >= f.length - 1) { this.pos = f.length - 1; this.hold = 0.8; this.draw(); this.pos = 0; }
+    }
+    this.draw(); requestAnimationFrame(this.tick);
+  }
+  stops() { return [...new Set(this.points.filter(p => p.main).map(p => this.me.keys[p.phase]))]; } // pause on the thing to fix
+  get points() { return ui.points || []; }
+  active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => Math.abs(this.me.keys[p.phase] - i) <= 2) || null; }
+  draw() {
+    const { cv, g, me, pro } = this; if (!cv || !me || !cv.isConnected) return;
+    const W = cv.parentElement.clientWidth, side = pro && ui.mode !== 'ghost', pw = side ? (W - 4) / 2 : W, maxH = Math.max(300, innerWidth < 860 ? innerHeight * 0.58 : Math.min(innerHeight - 370, 760));
+    const H = Math.round(Math.min(maxH, pw * me.h / me.w)), d = Math.min(2.5, devicePixelRatio || 1);
+    if (!W) return;
+    if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); cv.style.height = H + 'px'; }
+    g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#07120d'; g.fillRect(0, 0, W, H);
+    const act = this.active(); this.pane(me, me.an, this.pos, 0, 0, pw, H, false, act, false);
+    if (pro) {
+      const j = E.mapPos(this.pos, me.keys, pro.keys, me.frames.length, pro.frames.length);
+      if (side) { const flip = pro.an && me.an && pro.an.sign !== me.an.sign; this.pane(pro, pro.an, j, pw + 4, 0, pw, H, flip, act && act.joints ? act : null, true); }
+      else if (pro.an && me.an) { const O = E.overlayPose(pro, pro.an, j, me, me.an), b = this.fit(me, 0, 0, pw, H); if (O) { g.save(); g.translate(b.x, b.y); g.scale(b.k, b.k); this.bones(O, '#b7f36b', 1.5 / b.k * 2.4, b.k); g.restore(); } }
+    }
+    this.moved?.(act);
+  }
+  fit(s, x, y, w, h) { const k = Math.min(w / s.w, h / s.h); return { k, x: x + (w - s.w * k) / 2, y: y + (h - s.h * k) / 2 }; }
+  pane(s, an, pos, x, y, w, h, flip, act, isPro) {
+    const g = this.g, b = this.fit(s, x, y, w, h), i = Math.max(0, Math.min(s.frames.length - 1, Math.round(pos)));
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); V.drawFrame(g, s, i, b.x, b.y, s.w * b.k, s.h * b.k, flip);
+    if (flip) { g.translate(b.x * 2 + s.w * b.k, 0); g.scale(-1, 1); }
+    g.translate(b.x, b.y); g.scale(b.k, b.k); const P = s.frames[i].P, u = 1 / b.k;
+    if (cfg.trace && s.tracked) this.path(s, i, u, isPro ? '#b7f36b' : '#ffd23f');
+    if (P && cfg.skel) this.bones(P, isPro ? '#b7f36b' : '#fff', 3 * u, b.k);
+    if (P && act) {
+      const dr = act.k && !act.joints && an ? E.drawingFor(act.k, s, an, i) : { bad: jointsFor(act, an, isPro), bones: [], marks: [] };
+      if (dr) this.marks(P, dr, u, isPro);
+    }
+    g.restore();
+  }
+  bones(P, col, lw, k) {
+    const g = this.g, ok = i => P[i] && P[i].v > 0.35; g.lineCap = 'round';
+    for (const [c, m] of [['rgba(0,0,0,.5)', 2], [col, 1]]) { g.strokeStyle = c; g.lineWidth = lw * m; g.beginPath(); for (const [a, b] of E.BONES) if (ok(a) && ok(b)) { g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); } if (ok(0) && ok(11) && ok(12)) { g.moveTo((P[11].x + P[12].x) / 2, (P[11].y + P[12].y) / 2); g.lineTo(P[0].x, P[0].y); } g.stroke(); }
+    g.fillStyle = col; for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) if (ok(i)) { g.beginPath(); g.arc(P[i].x, P[i].y, lw * 1.35, 0, 7); g.fill(); }
+  }
+  marks(P, d, u, isPro) {
+    const g = this.g, red = isPro ? '#b7f36b' : '#ff4a3f', lime = '#b7f36b';
+    g.strokeStyle = red; g.lineWidth = 5 * u; g.lineCap = 'round'; for (const [a, b] of d.bones) if (P[a] && P[b]) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
+    for (const m of d.marks) {
+      g.strokeStyle = lime; g.lineWidth = 3 * u;
+      if (m.type === 'zone') { g.setLineDash([7 * u, 5 * u]); g.beginPath(); g.arc(m.p.x, m.p.y, Math.max(m.r, 12 * u), 0, 7); g.stroke(); g.setLineDash([]); }
+      if (m.type === 'line') { g.setLineDash([9 * u, 6 * u]); g.beginPath(); g.moveTo(m.a.x, m.a.y); g.lineTo(m.b.x, m.b.y); g.stroke(); g.setLineDash([]); }
+      if (m.type === 'arrow') {
+        const L = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y); if (L < 8 * u) continue; const a = Math.atan2(m.b.y - m.a.y, m.b.x - m.a.x), q = 9 * u;
+        g.lineWidth = 4 * u; g.beginPath(); g.moveTo(m.a.x, m.a.y); g.lineTo(m.b.x, m.b.y); g.moveTo(m.b.x - q * Math.cos(a - 0.5), m.b.y - q * Math.sin(a - 0.5)); g.lineTo(m.b.x, m.b.y); g.lineTo(m.b.x - q * Math.cos(a + 0.5), m.b.y - q * Math.sin(a + 0.5)); g.stroke();
+      }
+    }
+    for (const i of d.bad) if (P[i]) { g.fillStyle = red; g.strokeStyle = '#fff'; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(P[i].x, P[i].y, 8 * u, 0, 7); g.fill(); g.stroke(); }
+  }
+  path(s, i, u, col) { const g = this.g; g.strokeStyle = col; g.lineWidth = 2.5 * u; g.beginPath(); let on = false; for (let n = s.keys.address; n <= i; n++) { const f = E.features(s.frames[n].P, true); if (!f || !f.hands) continue; if (on) g.lineTo(f.hands.x, f.hands.y); else g.moveTo(f.hands.x, f.hands.y); on = true; } g.stroke(); }
+}
+const PARTS = { head: () => [0], shoulders: () => [11, 12], hips: () => [23, 24], hands: () => [15, 16], 'lead arm': L => [L.el], 'trail arm': (L, R) => [R.el], 'lead knee': L => [L.kn], 'trail knee': (L, R) => [R.kn], feet: () => [27, 28], spine: () => [11, 12, 23, 24] };
+function jointsFor(p, an, isPro) { if (p.part && PARTS[p.part]) { const s = an ? an.sign : 1; return PARTS[p.part](E.leadIds(s), E.trailIds(s)); } if (!isPro || !p.joints) return p.joints || []; const flip = an && ui.me?.an && an.sign !== ui.me.an.sign; return p.joints.map(i => flip && i ? (i % 2 ? i + 1 : i - 1) : i); }
+const player = new Player();
+
+/* ---------- screens ---------- */
+const ui = { screen: 'home', id: null, proId: null, proName: null, mode: 'side', points: [], me: null, sel: null, busy: null };
+const show = (screen, more = {}) => { if (screen !== 'live') stopLive(); Object.assign(ui, { screen }, more); player.playing = false; document.body.classList.toggle('watching', !['home'].includes(screen) && host.view() === 'coach'); render(); scrollTo(0, 0); };
+const pill = (r) => esc((r.club ? CLUBS[r.club] + ' · ' : '') + (r.view ? VIEWN[r.view] : 'No tracking'));
+const when = t => { const d = new Date(t), n = new Date(), same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
+const fileBtn = (id, label, cls, extra = '') => `<label class="${cls} filebtn" for="${id}">${label}<input type="file" id="${id}" accept="video/*" ${extra}></label>`;
+function topFault(r) { const f = r.an && r.an.faults[0]; return f ? E.FAULT_NAMES[f.k] : r.tracked ? 'Clean' : 'Replay only'; }
+
+function homeHTML() {
+  const S = mine(), focus = S.length >= 3 ? trend(S) : '';
+  return `<div class="home"><div><div class="shoot">
+   <h2>Show me your swing</h2>
+   <div class="seg" role="group" aria-label="Club">${Object.entries(CLUBS).map(([k, l]) => `<button data-c="club" data-v="${k}" aria-pressed="${cfg.club === k}">${l}</button>`).join('')}</div>
+   <div class="two">${fileBtn('c-film', ICON.film + 'Film', 'huge', 'capture="environment"')}${fileBtn('c-up', ICON.up + 'Upload', 'huge alt')}</div>
+   <p>One swing, whole body in the picture. Film face on or down the line, I will work out which.</p>
+   <button class="free" data-c="live">Hands-free: watch me hit balls</button><p id="c-live" role="status" hidden></p>
+  </div>${focus}</div>
+  <div><section><div class="hd"><h2>Your swings</h2>${S.length ? `<small>${S.length} saved</small>` : ''}</div>
+   ${S.length ? `<div class="strip">${S.slice(0, 40).map(r => tile(r, topFault(r), when(r.at) + ' · ' + (r.view ? VIEWN[r.view] : ''), 'open')).join('')}</div>` : '<div class="empty">Your swings land here with the replay, the skeleton and the fix.</div>'}</section>
+  <section><div class="hd"><h2>The pros</h2><button class="sm" data-c="addpro">Add a pro video</button></div>${proStrip()}</section></div></div>`;
+}
+const tile = (r, tag, sub, act, on) => `<button class="tile ${on ? 'on' : ''}" data-c="${act}" data-id="${esc(r.id)}"><span class="pic" data-th="${esc(r.id)}"><span class="tag">${esc(tag)}</span></span><small>${esc(sub)}</small></button>`;
+function proStrip() {
+  return `<div class="strip">${proNames().map(n => { const c = proClips(n), views = [...new Set(c.map(x => VIEWN[x.view]))]; return `<button class="tile ${ui.proName === n && ui.screen === 'swing' ? 'on' : ''}" data-c="pro" data-n="${esc(n)}"><span class="pic" ${c[0] ? `data-th="${esc(c[0].id)}"` : ''}>${c[0] ? '' : `<span class="ini">${esc(n.split(' ').map(x => x[0]).join(''))}</span>`}<span class="tag">${c[0] ? 'Compare' : 'Add clip'}</span></span>${esc(n)}<small>${esc(views.join(', ') || 'No clip yet')}</small></button>`; }).join('')}</div>`;
+}
+function trend(S) {
+  const r = S.filter(x => x.tracked).slice(0, 5), n = {}; r.forEach(x => x.an.faults.forEach(f => { n[f.k] = (n[f.k] || 0) + 1; })); const t = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  if (!t || t[1] < 2) return ''; const last = r[0].an.faults.some(f => f.k === t[0]);
+  return `<section class="sheet"><h3>${last ? 'Your pattern' : 'Getting better'}: ${esc(E.FAULT_NAMES[t[0]].toLowerCase())}</h3><p>Seen in ${t[1]} of your last ${r.length} swings${last ? '.' : ', but not the latest one.'} ${esc(E.FAULTS[t[0]].cue)}</p></section>`;
+}
+async function fillThumbs() { for (const el of root.querySelectorAll('[data-th]')) { const r = list.get(el.dataset.th); if (!r) continue; const u = await thumbOf(r); if (u && el.isConnected && !el.querySelector('img')) { const im = new Image(); im.alt = ''; im.src = u; el.prepend(im); } } }
+
+function workHTML() {
+  return `<div class="watch"><div class="screen"><div class="stage"><canvas id="c-cv"></canvas><button class="back" data-c="cancel">Cancel</button></div></div>
+  <div class="side"><div class="sheet"><h2 id="c-msg" role="status">Opening your video</h2><div class="prog" role="progressbar" aria-label="Progress"><i id="c-bar"></i></div><p class="mute">${ui.busy?.pro ? 'Tracking ' + esc(ui.busy.pro) + ', so you can put your swing beside theirs.' : 'The video stays on this phone while I track it.'} Keep this screen open.</p></div></div></div>`;
+}
+function failHTML() {
+  return `<div class="sheet"><h2>That one did not work</h2><p>${esc(ui.err)}</p><div class="btns">${fileBtn('c-up', 'Try another video', 'btn pri')}<button data-c="home">Back</button></div></div>`;
+}
+const SHORT = { address: 'Setup', takeaway: 'Back', top: 'Top', delivery: 'Down', impact: 'Impact', finish: 'Finish' };
+const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.1, '⅒×']];
+function screenHTML(rec, pro) {
+  const k = rec.keys, n = rec.times.length, flags = new Set(ui.points.map(p => p.phase));
+  return `<div class="screen"><div class="stage"><canvas id="c-cv" role="img" aria-label="Swing replay${pro ? ' beside ' + esc(ui.proName) : ' with skeleton'}"></canvas><button class="back" data-c="${pro ? 'solo' : 'home'}">${pro ? 'Just mine' : 'Back'}</button>${pro ? `<span class="who r">${esc(ui.proName)}</span>` : ''}</div>
+  <div class="say" id="c-say"></div><div class="ctl"><div class="row"><button class="play" data-c="play" aria-label="Play or pause">${ICON.pause}</button><div class="track">${rec.tracked ? ui.points.map(p => `<i style="left:calc(8px + (100% - 16px) * ${k[p.phase] / (n - 1)})"></i>`).join('') : ''}<input type="range" id="c-pos" min="0" max="${n - 1}" step="0.05" value="0" aria-label="Move through the swing"></div></div>
+  ${rec.tracked ? `<div class="phases">${E.PHASES.map(p => `<button data-c="phase" data-v="${p}" class="${flags.has(p) ? 'flag' : ''}" aria-pressed="false">${SHORT[p]}</button>`).join('')}</div>` : ''}
+  <div class="row"><button data-c="speed" aria-label="Playback speed">${SPEEDS.find(s => s[0] === cfg.speed)?.[1] || '¼×'} speed</button>${rec.tracked ? `<button data-c="skel" aria-pressed="${cfg.skel}">Skeleton</button><button data-c="trace" aria-pressed="${cfg.trace}">Hand path</button>` : ''}${pro ? `<button data-c="ghost" aria-pressed="${ui.mode === 'ghost'}">Overlay</button>` : ''}</div></div></div>`;
+}
+function fixHTML(rec) {
+  const main = ui.points.find(p => p.main), ai = rec.ai;
+  if (ai && ai.fix) return `<div class="fix"><small>Fix this first</small><h2>${esc(ai.fix)}</h2><p>${esc(ai.why)}</p><dl>${ai.feel ? `<div><dt>Think about</dt><dd>${esc(ai.feel)}</dd></div>` : ''}${ai.drill ? `<div><dt>Before the next ball</dt><dd>${esc(ai.drill)}</dd></div>` : ''}${ai.good ? `<div><dt>Keep doing</dt><dd>${esc(ai.good)}</dd></div>` : ''}</dl><div class="btns">${main ? '<button class="pri" data-c="showfix">Show me</button>' : ''}<button data-c="prio">Make this my priority</button></div></div>`;
+  const wait = ui.asking === rec.id ? '<p class="mute" role="status">Claude is looking at your swing as well…</p>' : ui.aiErr ? `<p class="mute">${esc(ui.aiErr)} <button class="quiet" data-c="ask">Try again</button></p>` : sample && imgMax ? '<div class="btns"><button data-c="ask">Ask Claude to look closer</button></div>' : '';
+  if (!rec.tracked) return `<div class="fix"><h2>Replay only</h2><p>The body tracker could not start here, so there is no skeleton on this one. ${sample ? 'Claude can still coach you from the pictures.' : ''}</p>${rec.why ? `<small>Reason: ${esc(rec.why)}</small>` : ''}${wait}</div>`;
+  if (!main) return `<div class="fix good"><small>Your swing</small><h2>Nothing big to fix</h2><p>Everything I can measure from this angle is where it should be. Film the other angle next, or compare with a pro.</p>${wait}</div>`;
+  const F = E.FAULTS[main.k];
+  return `<div class="fix"><small>Fix this first</small><h2>${esc(F.cue)}</h2><p>${esc(F.what)}</p><dl><div><dt>Before the next ball</dt><dd>${esc(E.DRILLS[main.k])}</dd></div></dl><div class="btns"><button class="pri" data-c="showfix">Show me</button><button data-c="prio">Make this my priority</button></div>${wait}</div>`;
+}
+const pointRow = (p, i) => `<li><button data-c="point" data-i="${i}" aria-pressed="false"><span><b>${esc(p.title)}</b><small>${esc(p.text)}</small></span><small>${E.PHASE_NAMES[p.phase]}</small></button></li>`;
+function swingHTML() {
+  const rec = list.get(ui.id), me = ui.me;
+  if (ui.pro) return compareHTML(rec);
+  const M = rec.an ? E.measures(rec.an, rec.club) : [], extra = ui.points.map((p, i) => [p, i]).filter(([p]) => !p.main);
+  return `<div class="watch">${screenHTML(rec)}<div class="side">${fixHTML(rec)}
+  ${extra.length ? `<section style="margin:0"><h3>Also worth a look</h3><ul class="pts">${extra.map(([p, i]) => pointRow(p, i)).join('')}</ul></section>` : ''}
+  ${rec.tracked ? `<section style="margin:0"><div class="hd"><h3>Put it beside a pro</h3></div>${proStrip()}</section>` : ''}
+  ${M.length ? `<details class="sheet"><summary>All the numbers</summary><table class="meas"><tbody>${M.map(m => `<tr><td>${esc(m.label)}<br><small>${esc(m.aim)}</small></td><td class="${m.ok ? 'yes' : 'no'}">${esc(m.text)}</td></tr>`).join('')}</tbody></table><small>Measured from one phone camera, so treat a couple of centimetres or degrees as noise. It cannot see the clubface: use the sim numbers for that.</small></details>` : ''}
+  ${rec.tracked ? `<details class="sheet"><summary>Something look wrong?</summary><p>If a moment is off, move the replay to the right spot and tap what it is.</p><div class="btns">${['address', 'top', 'impact'].map(p => `<button class="sm" data-c="setkey" data-v="${p}">This is ${E.PHASE_NAMES[p].toLowerCase()}</button>`).join('')}</div><p>Camera angle: ${VIEWN[rec.view].toLowerCase()}. <button class="quiet" data-c="view">Change to ${VIEWN[rec.view === 'face' ? 'dtl' : 'face'].toLowerCase()}</button></p></details>` : ''}
+  <div class="btns" style="margin:0">${fileBtn('c-film', 'Film the next one', 'btn pri', 'capture="environment"')}${rec.tracked ? `<button data-c="best">${rec.best ? 'Remove as my best' : 'Save as my best swing'}</button>` : ''}<button class="quiet" data-c="del">${ui.sure ? 'Tap again to delete' : 'Delete'}</button></div></div></div>`;
+}
+function compareHTML(rec) {
+  const P = list.get(ui.proId), same = rec.view === P.view, D = ui.points;
+  return `<div class="watch">${screenHTML(rec, P)}<div class="side">
+  ${!same ? `<div class="fix"><h2>Different camera angles</h2><p>Yours is ${VIEWN[rec.view].toLowerCase()} and this clip of ${esc(ui.proName)} is ${VIEWN[P.view].toLowerCase()}, so I can play them together but not measure one against the other.</p><div class="btns"><button class="pri" data-c="addclip">Add a ${VIEWN[rec.view].toLowerCase()} clip</button></div></div>`
+    : D.length ? `<div class="fix"><small>Biggest difference</small><h2>${esc(D[0].title)}</h2><div class="vs"><span><em>You</em>${esc(D[0].meText)}</span><span><em>${esc(ui.proName)}</em>${esc(D[0].proText)}</span></div>${rec.cmp?.[P.id] ? `<dl><div><dt>What to copy</dt><dd>${esc(rec.cmp[P.id].copy)}</dd></div><div><dt>What to leave alone</dt><dd>${esc(rec.cmp[P.id].leave)}</dd></div><div><dt>Try this</dt><dd>${esc(rec.cmp[P.id].drill)}</dd></div></dl>` : ''}<div class="btns"><button class="pri" data-c="showfix">Show me</button>${sample && imgMax && !rec.cmp?.[P.id] ? `<button data-c="askcmp" ${ui.asking ? 'disabled' : ''}>${ui.asking ? 'Claude is comparing…' : 'What should I copy?'}</button>` : ''}</div>${ui.aiErr ? `<p class="mute">${esc(ui.aiErr)}</p>` : ''}</div>`
+      : `<div class="fix good"><h2>Very close</h2><p>No position I can measure is far from ${esc(ui.proName)}'s.</p></div>`}
+  ${D.length > 1 ? `<section style="margin:0"><h3>Other differences</h3><ul class="pts">${D.slice(1).map((p, i) => `<li><button data-c="point" data-i="${i + 1}" aria-pressed="false"><span><b>${esc(p.title)}</b><span class="vs"><span><em>You</em>${esc(p.meText)}</span><span><em>Them</em>${esc(p.proText)}</span></span></span><small>${E.PHASE_NAMES[p.phase]}</small></button></li>`).join('')}</ul></section>` : ''}
+  <section style="margin:0"><h3>Compare with</h3>${proStrip()}</section>
+  ${ui.proName !== BEST ? `<div class="btns" style="margin:0"><button data-c="addclip">Add another ${esc(ui.proName)} clip</button><button class="quiet" data-c="delpro">${ui.sure ? 'Tap again to delete' : 'Delete this clip'}</button></div>` : ''}
+  <small>Two videos never line up perfectly. Good players differ too, so chase the big gaps and let the ball flight decide.</small></div></div>`;
+}
+function addHTML() {
+  const p = PROS.find(x => x.name === ui.addName), nm = ui.addName || '';
+  return `<div class="sheet" style="max-width:640px;margin:0 auto"><h2>${nm ? 'Add ' + esc(nm) : 'Add a pro video'}</h2>
+  <p>You only do this once. I track the swing and keep it here, ready beside yours.</p>
+  ${nm ? '' : '<label for="c-name">Whose swing is it?</label><input id="c-name" autocomplete="off" placeholder="e.g. Min Woo Lee">'}
+  <ol class="steps"><li>${p ? 'Open a slow motion swing.' : 'Find a slow motion swing, or film one live.'}${p ? `<div class="links">${p.links.map(l => `<a href="https://www.youtube.com/watch?v=${l[1]}" target="_blank" rel="noopener">${esc(l[0])}</a>`).join('')}</div>` : ''}</li>
+  <li>Make it full screen and screen record one full swing, from address to finish.</li><li>Come back and pick the recording.</li></ol>
+  <div class="btns">${fileBtn('c-pro', 'Choose the video', 'btn pri')}<button data-c="${ui.id && ui.me ? 'solo' : 'home'}">Not now</button></div>
+  <p class="mute">Face on and down the line are kept separately. Add both and I pick the one that matches yours.</p><p id="c-perr" role="alert" class="warn"></p></div>`;
+}
+function render() {
+  if (host.view() !== 'coach') { root.hidden = true; player.playing = false; return; } root.hidden = false;
+  const s = ui.screen; if (s === 'live') return;
+  root.innerHTML = s === 'work' ? workHTML() : s === 'fail' ? failHTML() : s === 'add' ? addHTML() : s === 'swing' && ui.me ? swingHTML() : homeHTML(); fillThumbs();
+  if (s === 'swing' && ui.me) { player.mount($('#c-cv')); paintCtl(); }
+}
+// Refresh the words beside the replay without disturbing the replay itself.
+function renderSide() { if (ui.screen !== 'swing' || !$('.side')) return; const t = document.createElement('div'); t.innerHTML = swingHTML(); const open = [...root.querySelectorAll('.side details')].map(d => d.open), y = $('.side .strip')?.scrollLeft; $('.side').replaceWith(t.querySelector('.side')); root.querySelectorAll('.side details').forEach((d, i) => { d.open = !!open[i]; }); if (y) $('.side .strip').scrollLeft = y; const fl = new Set(ui.points.map(p => p.phase)); root.querySelectorAll('.phases button').forEach(b => b.classList.toggle('flag', fl.has(b.dataset.v))); fillThumbs(); player.draw(); }
+function paintCtl() { const b = $('.play'); if (b) b.innerHTML = player.playing ? ICON.pause : ICON.play; }
+player.changed = paintCtl;
+let lastSay = '';
+player.moved = act => {
+  const r = $('#c-pos'); if (r && document.activeElement !== r || player.playing) if (r) r.value = player.pos;
+  const i = Math.round(player.pos), k = player.me.keys, ph = player.me.tracked ? E.PHASES.find(p => Math.abs(k[p] - i) <= 1) : null;
+  root.querySelectorAll('.phases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ph));
+  root.querySelectorAll('.pts button').forEach(b => b.setAttribute('aria-pressed', ui.points[b.dataset.i] === act));
+  const el = $('#c-say'); if (!el) return; const h = act ? `<b>${esc(act.title)}</b>${esc(ui.pro ? 'You: ' + act.meText + '. ' + ui.proName + ': ' + act.proText + '.' : act.text)}` : `<b>${ph ? E.PHASE_NAMES[ph] : player.me.tracked && ui.points.length ? 'Red dots mark what to look at' : 'Drag the bar to move through the swing'}</b>`;
+  if (h !== lastSay || el.innerHTML === '') { el.innerHTML = h; lastSay = h; } el.classList.toggle('bad', !!act && !ui.pro);
+};
+
+/* ---------- what to point at ---------- */
+function buildPoints() {
+  const rec = list.get(ui.id), me = ui.me; if (!me.an) { ui.points = []; return; }
+  if (ui.pro) {
+    const seen = new Set(); ui.points = E.compare(me, me.an, ui.pro, ui.pro.an).filter(d => d.big && !seen.has(d.k) && seen.add(d.k)).slice(0, 6).map((d, i) => ({ ...d, k: null, title: d.name + ' at ' + (d.phase === 'top' ? 'the top' : E.PHASE_NAMES[d.phase].toLowerCase()), main: !i })); return;
+  }
+  const M = E.measures(me.an, me.club), P = me.an.faults.slice(0, 5).map((f, i) => { const m = M.find(x => x.k === f.k.replace(/_(lo|hi)$/, '').replace(/^tempo.*/, 'tempo')); return { k: f.k, phase: f.phase, title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what + (m && f.k !== 'finish' ? ' ' + (m.text[0].toUpperCase() + m.text.slice(1)) + ', aim for ' + m.aim + '.' : ''), main: !i }; });
+  const ai = rec.ai; // Claude may choose a different priority, and may see things the skeleton cannot
+  if (ai && ai.fault && P.some(p => p.k === ai.fault)) P.forEach(p => { p.main = p.k === ai.fault; });
+  for (const q of ai?.points || []) P.push({ part: q.part, phase: q.phase, title: q.title, text: q.text, joints: true, main: false });
+  if (P.length && !P.some(p => p.main)) P[0].main = true;
+  ui.points = P.sort((a, b) => b.main - a.main);
+}
+async function openSwing(id, { ask = false, auto = true } = {}) {
+  const rec = list.get(id); if (!rec) return show('home');
+  try { const me = await load(rec); Object.assign(ui, { id, me, pro: null, proId: null, proName: null, sure: false, aiErr: '' }); player.set(me); buildPoints(); show('swing'); if (auto) { player.pos = 0; player.play(true); } if (ask && sample && imgMax && !rec.ai) askCoach(rec, me); } catch (e) { ui.err = e.message || 'Could not open that swing.'; show('fail'); }
+}
+async function openPro(name) {
+  const clips = proClips(name); if (!clips.length) return show('add', { addName: name });
+  let rec = list.get(ui.id); if (!rec || !ui.me || !rec.tracked) { rec = mine().find(r => r.tracked && clips.some(c => c.view === r.view)) || mine().find(r => r.tracked); }
+  if (!rec) return openSwingAsPro(clips[0]);
+  const c = clips.find(x => x.view === rec.view && x.club === rec.club && x.id !== rec.id) || clips.find(x => x.view === rec.view && x.id !== rec.id) || clips.find(x => x.id !== rec.id); if (!c) return host.toast('That is this swing. Open another one to compare.');
+  try { const me = await load(rec), pro = await load(c); Object.assign(ui, { id: rec.id, me, pro, proId: c.id, proName: name, sure: false, aiErr: '' }); player.set(me, pro); buildPoints(); show('swing'); player.pos = 0; player.play(true); } catch (e) { host.toast(e.message || 'Could not open that clip.'); }
+}
+function openSwingAsPro(c) { host.toast('Film or upload your swing and I will put it beside ' + c.name + '.'); }
+
+/* ---------- film, upload, track ---------- */
+let run = 0;
+async function take(blob, { pro = null } = {}) {
+  const my = ++run; show('work', { busy: { pro } });
+  const cv = $('#c-cv'), g = cv.getContext('2d'); let live = true;
+  const on = (msg, p, c, P) => {
+    if (my !== run || !$('#c-msg')) return; if ($('#c-msg').textContent !== msg) $('#c-msg').textContent = msg; $('#c-bar').style.width = Math.round(p * 100) + '%';
+    if (c) { if (cv.width !== c.width || cv.height !== c.height) { cv.width = c.width; cv.height = c.height; cv.style.maxHeight = '62vh'; cv.style.objectFit = 'contain'; } g.drawImage(c, 0, 0); if (P) { player.g = g; player.bones(P, '#b7f36b', Math.max(2, c.width / 150), 1); } }
+  };
+  let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  try {
+    const sw = await V.readSwing(blob, { club: cfg.club, on, alive: () => my === run }); if (my !== run) return null;
+    if (pro && !sw.tracked) throw new Error('The body tracker could not start on this device, so I cannot compare. ' + (sw.why || ''));
+    const rec = await keepSwing(sw, { col: pro ? 'pros' : 'swings', ...(pro ? { name: pro } : {}), ...(sw.why ? { why: sw.why } : {}) }); if (my !== run) return null;
+    if (pro) { host.toast(pro + ' is ready'); if (mine().some(r => r.tracked)) await openPro(pro); else show('home'); } else await openSwing(rec.id, { ask: true });
+    return rec;
+  } catch (e) { if (my !== run || e.stopped) return null; console.error(e); ui.err = e.message || String(e); if (pro) { ui.err = pro + ': ' + ui.err; } show('fail'); return null; } finally { lock?.release?.().catch(() => {}); }
+}
+
+/* ---------- Claude ---------- */
+const still = async (sw, ph) => V.blobOf(V.stillOf(sw, sw.keys[ph]), 0.8);
+const reason = e => e?.code === 'not_granted' ? 'Claude was not allowed to look at this one.' : e?.code === 'rate_limited' ? 'Claude is busy. Give it a minute.' : 'Claude could not look at this one.';
+const words = (v, n) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '';
+async function askCoach(rec, me) {
+  if (ui.asking) return; ui.asking = rec.id; ui.aiErr = ''; if (ui.id === rec.id) renderSide();
+  try {
+    const phs = E.PHASES.slice(0, Math.max(1, Math.min(6, imgMax))), imgs = []; for (const p of phs) imgs.push(await still(me, p));
+    const a = await sample.json(`${host.rules}
+
+This is one swing, filmed ${rec.view ? VIEWN[rec.view].toLowerCase() : 'on a phone'} with ${rec.club === 'driver' ? 'a driver' : 'a' + (rec.club === 'iron' ? 'n iron' : ' wedge')}. Images in order: ${phs.map((p, i) => i + 1 + ' ' + (rec.tracked ? E.PHASE_NAMES[p] : 'frame')).join(', ')}.
+${rec.tracked ? `Skeleton measurements (single camera, couple of cm or degrees of noise): ${JSON.stringify(E.measures(rec.an, rec.club).map(m => ({ what: m.label, value: m.text, aim: m.aim, ok: m.ok })))}
+Faults the measurements flagged, biggest first: ${JSON.stringify(rec.an.faults.map(f => ({ id: f.k, name: E.FAULT_NAMES[f.k] })))}. Choose the one most likely to hurt his strike or direction. If the pictures show the flagged fault is wrong, say so by choosing another.` : 'There are no skeleton measurements, so judge from the pictures.'}
+His current priority: ${JSON.stringify(host.profile().priority || null)}. Handicap ${JSON.stringify(host.profile().handicap ?? null)}, injuries ${JSON.stringify(host.profile().injury || 'none given')}. Stick with his priority if it still applies.
+Points are extra things you can see in a picture that the measurements missed. At most 2, and none if you are not sure.
+Reply with ONLY JSON: {"fix":"the one change, max 9 words","fault":"id of the flagged fault it matches, or null","why":"one plain sentence on what you saw and what it does to the ball","feel":"one thing to think about over the ball, max 10 words","drill":"one rehearsal before the next ball, max 20 words","good":"one real strength, max 12 words","points":[{"phase":"address|takeaway|top|delivery|impact|finish","part":"${Object.keys(PARTS).join('|')}","title":"max 5 words","text":"what is wrong and what better looks like, max 20 words"}]}`, { images: imgs, modelTier: 'default', cache: false });
+    const ai = { fix: words(a?.fix, 120), fault: rec.an?.faults.some(f => f.k === a?.fault) ? a.fault : null, why: words(a?.why, 300), feel: words(a?.feel, 160), drill: words(a?.drill, 240), good: words(a?.good, 160), points: (Array.isArray(a?.points) ? a.points : []).filter(p => p && E.PHASES.includes(p.phase) && Object.hasOwn(PARTS, p.part) && words(p.title, 60) && words(p.text, 200)).slice(0, 2).map(p => ({ phase: p.phase, part: p.part, title: words(p.title, 60), text: words(p.text, 200) })) };
+    if (!ai.fix) throw new Error('empty answer'); rec.ai = ai; touch(rec);
+  } catch (e) { console.warn(e); if (ui.id === rec.id) ui.aiErr = reason(e); }
+  ui.asking = null; if (ui.id === rec.id && !ui.pro) { buildPoints(); renderSide(); } if (hands.on && rec.ai) speak(rec.ai.fix);
+}
+async function askCompare() {
+  const rec = list.get(ui.id), me = ui.me, pro = ui.pro, pid = ui.proId, name = ui.proName; ui.asking = 'cmp'; ui.aiErr = ''; renderSide();
+  try {
+    const phs = imgMax >= 6 ? ['address', 'top', 'impact'] : ['top'], imgs = []; for (const s of [me, pro]) for (const p of phs) imgs.push(await still(s, p)); if (imgs.length > imgMax) imgs.length = imgMax;
+    const a = await sample.json(`${host.rules}
+
+Compare Rowan's swing with ${name}'s, both ${VIEWN[rec.view].toLowerCase()}. First ${phs.length} image(s) are Rowan at ${phs.join(', ')}, the rest are ${name} at the same moments. If they swing opposite ways round, allow for it.
+Measured differences, biggest first: ${JSON.stringify(ui.points.map(p => ({ what: p.title, rowan: p.meText, them: p.proText })))}
+Tour players differ in style and build. Pick the one difference worth copying because it affects strike or direction, and one that is only style and should be left alone.
+Reply with ONLY JSON: {"copy":"max 25 words, plain","leave":"max 20 words","drill":"one rehearsal, max 20 words"}`, { images: imgs, modelTier: 'default', cache: false });
+    if (!words(a?.copy, 300)) throw new Error('empty answer'); rec.cmp = { ...(rec.cmp || {}), [pid]: { copy: words(a.copy, 300), leave: words(a.leave, 240), drill: words(a.drill, 240) } }; touch(rec);
+  } catch (e) { console.warn(e); ui.aiErr = reason(e); }
+  ui.asking = null; renderSide();
+}
+
+/* ---------- hands-free: the camera watches, spots each swing and replays it ---------- */
+const hands = { on: false, stream: null, rec: null, timer: 0 };
+function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = speechSynthesis.getVoices(); u.voice = v.find(x => /en[-_]AU/i.test(x.lang)) || v.find(x => /^en/i.test(x.lang)) || null; speechSynthesis.speak(u); } catch {} }
+function stopLive(all) { hands.loop = false; try { if (hands.rec?.state === 'recording') { hands.rec.onstop = null; hands.rec.stop(); } } catch {} hands.rec = null; if (all) { hands.on = false; clearTimeout(hands.timer); hands.stream?.getTracks().forEach(t => t.stop()); hands.stream = null; try { speechSynthesis.cancel(); } catch {} } }
+async function startLive() {
+  const note = $('#c-live'), tell = t => { if (note?.isConnected) { note.hidden = false; note.textContent = t; } };
+  try {
+    if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' });
+    if (!hands.stream) { tell('Starting the camera…'); hands.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } }); }
+    tell('Starting the body tracker…'); speak('Coach on.'); const pl = await V.getTracker('VIDEO', 'lite', (m, p) => tell(m + ' ' + Math.round(p * 100) + '%')); hands.on = true; liveScreen(pl);
+  } catch (e) { console.warn(e); stopLive(true); tell(/NotAllowed|NotFound|Security/.test(e?.name) ? 'The camera is not open to this page here. In the Claude phone app, use Film instead. For hands-free, open this page in Safari or Chrome.' : 'Hands-free could not start: ' + (e?.message || e) + '. Use Film instead.'); }
+}
+async function liveScreen(pl) {
+  show('live'); root.innerHTML = `<div class="livewrap" data-s="idle"><video playsinline muted autoplay></video><canvas></canvas><div class="edge"></div><div class="btns"><button data-c="endlive">Finish</button><button data-c="club2">${CLUBS[cfg.club]}</button></div><div class="pill2" role="status">Step into view</div></div>`;
+  const wrap = $('.livewrap'), v = wrap.querySelector('video'), cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), say = t => { wrap.querySelector('.pill2').textContent = t; };
+  v.srcObject = hands.stream; await v.play().catch(() => {}); hands.loop = true; let chunks = [];
+  const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const begin = () => { chunks = []; const r = hands.rec = new MediaRecorder(hands.stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 9e6 }); r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); }; r.start(); hands.t0 = performance.now(); };
+  const scrap = () => { const r = hands.rec; hands.rec = null; if (r?.state === 'recording') { r.onstop = null; r.stop(); } };
+  let spotted = false;
+  const coach = new Coach((ev, d) => {
+    if (ev === 'state') { wrap.dataset.s = d; if (d === 'armed') { say('Ready. Swing'); if (!hands.rec) begin(); } else if (d === 'follow') say('Hold it…'); else if (d === 'idle' && !spotted) scrap(); }
+    else if (ev === 'hint' && d) say(d);
+    else if (ev === 'swing') { spotted = true; hands.loop = false; const r = hands.rec; hands.rec = null; say('Got it'); speak(d.say.speak); if (r) { r.onstop = async () => { const rec = await take(new Blob(chunks, { type: r.mimeType })); again(rec, pl); }; r.stop(); } }
+  });
+  // the coach announces idle just before it reports the swing, so give the recording a moment
+  const fin = coach.finish.bind(coach); coach.finish = () => { spotted = true; fin(); if (hands.loop) { spotted = false; scrap(); } };
+  coach.club = cfg.club; let lastT = -1;
+  const step = () => {
+    if (!hands.loop || !wrap.isConnected) return; (v.requestVideoFrameCallback ? v.requestVideoFrameCallback.bind(v) : requestAnimationFrame)(step);
+    if (!v.videoWidth || v.currentTime === lastT) return; lastT = v.currentTime; const now = performance.now(), k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)); cv.width !== Math.round(v.videoWidth * k) && (cv.width = Math.round(v.videoWidth * k), cv.height = Math.round(v.videoHeight * k));
+    if (hands.rec && coach.state === 'armed' && now - hands.t0 > 15000) { scrap(); begin(); } // a long wait over the ball
+    let P = null; try { P = V.toPose(pl.detectForVideo(v, now), cv.width, cv.height); } catch (e) { console.warn(e); }
+    coach.push(now / 1000, P); g.save(); g.translate(cv.width, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, cv.width, cv.height); if (P) { player.g = g; player.bones(P, coach.state === 'armed' ? '#b7f36b' : '#fff', 3, 1); } g.restore();
+  }; step();
+}
+function again(rec, pl) {
+  if (!hands.on) return; const back = () => { if (hands.on) liveScreen(pl); };
+  const box = document.createElement('div'); box.className = 'fix'; box.innerHTML = `<h2>${rec ? 'Watch it, then go again' : 'Go again'}</h2><p>The camera starts looking for your next swing in <b id="c-n">25</b> seconds.</p><div class="btns"><button class="pri" data-c="next">Next swing now</button><button data-c="stay">Stay here</button></div>`;
+  const spot = $('.side') || $('.sheet'); spot?.prepend(box); let n = rec ? 25 : 6; hands.next = back; const tick = () => { const e = $('#c-n'); if (!hands.on) return; if (e) e.textContent = n; else if (ui.screen !== 'swing') return; if (n-- <= 0) return back(); hands.timer = setTimeout(tick, 1000); }; tick();
+}
+
+/* ---------- taps ---------- */
+const ACT = {
+  home: () => { stopLive(true); show('home', { me: null, id: null, pro: null, proId: null, proName: null, points: [] }); }, cancel: () => { run++; stopLive(true); ACT.home(); },
+  club: b => { cfg.club = b.dataset.v; saveCfg(); root.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  open: b => openSwing(b.dataset.id), pro: b => openPro(b.dataset.n), addpro: () => show('add', { addName: '' }), addclip: () => show('add', { addName: ui.proName }),
+  solo: () => openSwing(ui.id, { auto: false }), play: () => { player.focus = null; player.play(!player.playing); },
+  phase: b => player.go(player.me.keys[b.dataset.v]), point: b => { const p = ui.points[b.dataset.i]; player.go(player.me.keys[p.phase], p); seeStage(); },
+  showfix: () => { const p = ui.points.find(x => x.main); if (p) { player.go(player.me.keys[p.phase], p); seeStage(); } },
+  speed: b => { const i = SPEEDS.findIndex(s => s[0] === cfg.speed); cfg.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; saveCfg(); b.textContent = SPEEDS.find(s => s[0] === cfg.speed)[1] + ' speed'; },
+  skel: b => flip(b, 'skel'), trace: b => flip(b, 'trace'), ghost: b => { ui.mode = ui.mode === 'ghost' ? 'side' : 'ghost'; b.setAttribute('aria-pressed', ui.mode === 'ghost'); player.draw(); },
+  ask: () => askCoach(list.get(ui.id), ui.me), askcmp: askCompare,
+  prio: async () => { const r = list.get(ui.id), m = ui.points.find(p => p.main), ai = r.ai; await host.setPriority({ fault: ai?.fix || E.FAULTS[m.k].what, drill: ai?.drill || E.DRILLS[m.k], outside: ai?.feel || E.FAULTS[m.k].cue, body: E.FAULTS[m?.k]?.cue || '' }); host.toast('Set as your priority'); },
+  best: () => { const r = list.get(ui.id); r.best = !r.best; touch(r); host.toast(r.best ? 'Saved. Compare against it any time.' : 'Removed'); renderSide(); },
+  del: async () => { if (!ui.sure) { ui.sure = true; renderSide(); return; } await drop(list.get(ui.id)); ACT.home(); }, delpro: async () => { if (!ui.sure) { ui.sure = true; renderSide(); return; } await drop(list.get(ui.proId)); openSwing(ui.id); },
+  view: () => redo(sw => { sw.view = sw.view === 'face' ? 'dtl' : 'face'; }),
+  setkey: b => redo(sw => { const i = Math.round(player.pos), k = sw.keys; k[b.dataset.v] = i; const n = sw.frames.length - 1, half = (a, c) => Math.round((a + c) / 2);
+    if (k.address >= k.top || k.top >= k.impact) throw new Error('Address, top and impact need to be in that order.'); if (b.dataset.v !== 'impact') k.takeaway = Math.max(k.address + 1, half(k.address, k.top) - 2); if (b.dataset.v !== 'address') k.delivery = half(k.top, k.impact); k.finish = Math.min(n, Math.max(k.finish, k.impact + 1)); }),
+  live: startLive, endlive: () => ACT.home(), club2: b => { const k = Object.keys(CLUBS); cfg.club = k[(k.indexOf(cfg.club) + 1) % k.length]; saveCfg(); b.textContent = CLUBS[cfg.club]; }, next: () => { clearTimeout(hands.timer); hands.next?.(); }, stay: b => { stopLive(true); b.closest('.fix').remove(); }
+};
+const flip = (b, k) => { cfg[k] = !cfg[k]; saveCfg(); b.setAttribute('aria-pressed', cfg[k]); player.draw(); };
+const seeStage = () => { if (innerWidth < 860) $('.stage')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+function redo(change) {
+  const rec = list.get(ui.id), sw = ui.me, k0 = { ...sw.keys }, v0 = sw.view, at = player.pos;
+  try { change(sw); const an = E.analyse(sw); if (!an) throw new Error('I cannot measure it from there.'); sw.an = an; } catch (e) { sw.keys = k0; sw.view = v0; host.toast(e.message); return; }
+  Object.assign(rec, { keys: { ...sw.keys }, view: sw.view, an: clean(sw.an) }); delete rec.ai; delete rec.cmp; touch(rec); buildPoints(); render(); player.go(at); host.toast('Measured again');
+}
+root.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) Promise.resolve(ACT[b.dataset.c]?.(b)).catch(err => { console.error(err); host.toast(err.message || 'Something went wrong'); }); else if (e.target.id === 'c-cv' && ui.screen === 'swing') ACT.play(); });
+root.addEventListener('input', e => { if (e.target.id === 'c-pos') { player.playing = false; player.focus = null; player.pos = +e.target.value; player.draw(); paintCtl(); } });
+root.addEventListener('change', e => {
+  const t = e.target, f = t.type === 'file' && t.files[0]; if (!f) return;
+  if (t.id === 'c-pro') { const n = (ui.addName || $('#c-name')?.value || '').trim().slice(0, 40); if (!n) { t.value = ''; $('#c-perr').textContent = 'Type the name first, then choose the video.'; $('#c-name').focus(); return; } take(f, { pro: n }); } else { stopLive(true); take(f); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) player.play(false); });
+window.addEventListener('ftg:view', () => { if (host.view() !== 'coach') { run++; stopLive(true); if (['work', 'live'].includes(ui.screen)) ui.screen = 'home'; document.body.classList.remove('watching'); } else document.body.classList.toggle('watching', ui.screen !== 'home'); render(); });
+
+/* ---------- start ---------- */
+(async () => {
+  for (const r of await local('rec', 'readonly', s => s.getAll()) || []) if (!gone.has(r.id)) list.set(r.id, r);
+  const calm = () => { if (ui.screen === 'home') render(); }; render();
+  setTimeout(() => V.getTracker().catch(() => {}), 1500); // have the tracker ready before the first swing
+  if (!window.claude?.use) return;
+  [db, sample, assets] = await Promise.all(['db', 'sample', 'assets'].map(k => window.claude.use(k).catch(() => null)));
+  if (sample) { const l = await Promise.resolve().then(() => sample.limits?.()).catch(() => null); imgMax = l?.images?.maxCount || 0; }
+  if (db) for (const col of ['swings', 'pros']) db.collection(col).orderBy('at', 'desc').limit(200).onSnapshot(s => {
+    if (s.metadata?.fromCache || s.metadata?.hasPendingWrites) return; const ids = new Set();
+    for (const d of s.docs) { ids.add(d.id); if (gone.has(d.id)) continue; const old = list.get(d.id); if (!old || !old.synced) list.set(d.id, { ...d.data(), id: d.id, col, synced: true }); }
+    for (const r of [...list.values()]) if (r.col === col && r.synced && !ids.has(r.id) && s.docs.length < 200) { list.delete(r.id); local('rec', 'readwrite', q => q.delete(r.id)); }
+    for (const r of list.values()) if (r.col === col && !r.synced) push(r);
+    calm();
+  }, e => console.warn('swings sync', e));
+  if (ui.screen === 'swing') renderSide(); else calm();
+})();
+window.__coach = { ui, list, player, cfg, take, hands };

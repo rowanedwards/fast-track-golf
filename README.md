@@ -1,6 +1,6 @@
 # Fast-track golf
 
-Rowan's golf coaching app. One self-contained page, published as a Claude artifact:
+Rowan's golf coaching app. Published as a Claude artifact:
 https://claude.ai/artifact/3tmkyDwhZTyf76QXjNFHT3
 
 - `index.html` is the whole app. The published artifact is the live version; this repo is its source.
