@@ -206,11 +206,11 @@ const sortS=()=>sessions.sort((a,b)=>(b.date+(b.created||0)).localeCompare(a.dat
 const baselines=()=>sessions.filter(s=>s.type==='baseline'&&s.games?.['base-app']?.prox?.length===14);
 const fullNine=s=>s.games?.nine?.prox?.length===9;
 function suggest(){
- if(!sessions.length)return 'first';
+ const real=sessions.filter(s=>s.type!=='sim');if(!real.length)return 'first';
  const b=baselines()[0];
  if(!b)return 'baseline';
  if(daysBetween(b.date,today())>=28)return 'baseline';
- const last=sessions.find(s=>s.type!=='baseline');
+ const last=real.find(s=>s.type!=='baseline');
  if(!last)return 'approach';
  if(last.date===today()&&Object.hasOwn(TYPES,last.type))return last.type;
  return ROT[(ROT.indexOf(last.type)+1)%ROT.length]||'approach'}
@@ -395,7 +395,7 @@ function vLog(){
  const hist=sessions.slice(0,60);
  return `${editing?sessForm(editing):`<div class="card"><h2>Nothing in progress</h2><p>Start a session on the Today tab, or log one you've already done.</p><div class="btns"><button class="go" data-act="newlog">Log a session</button></div></div>`}
  ${draft&&editing!==draft?'<div class="card"><button data-act="resume">Return to unfinished session</button></div>':''}
- <div class="card"><h2>History</h2>${hist.length?`<ul class="list">${hist.map(s=>{const sc=scoreOf(s);return `<li><div><b>${fmtD(s.date)}</b> · ${esc(TYPES[s.type]?.name||s.type)}<br><small>${sc?r1(sc.v)+' '+esc(sc.l):'no test score'}${s.coach?.headline?' · '+esc(s.coach.headline):''}</small></div>
+ <div class="card"><h2>History</h2>${hist.length?`<ul class="list">${hist.map(s=>{const sc=scoreOf(s);return `<li><div><b>${fmtD(s.date)}</b> · ${esc(s.type==='sim'?'X Golf numbers':TYPES[s.type]?.name||s.type)}<br><small>${sc?r1(sc.v)+' '+esc(sc.l):'no test score'}${s.coach?.headline?' · '+esc(s.coach.headline):''}</small></div>
  <div style="display:flex;gap:6px;flex:none"><button class="sm" data-act="open" data-id="${esc(s.id)}">Open</button><button class="sm" data-act="del" data-id="${esc(s.id)}">${delArm===s.id?'Sure?':'Delete'}</button></div></li>`}).join('')}</ul>`:'<p class="mute">No sessions yet. Your first will be the baseline test.</p>'}</div>`}
 
 /* swing */
@@ -1119,7 +1119,7 @@ function bindVideo(){
 /* ---------- Claude ---------- */
 const ERR={not_granted:'You declined Claude for this page. Reload to be asked again.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a bit.',session_expired:'Sign in to Claude again.',image_rejected:'That image could not be read. Try another screenshot.',refused:'Claude declined that one. Try a different image.',invalid_json:'The answer came back garbled. Tap again.',images_unavailable:'Images are not available in this view.',sampling_disabled:'Claude is not available for this account.'};
 const errText=e=>ERR[e?.code]||'Could not reach Claude. Tap to try again.';
-function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not recorded; verify before comparing',type:TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
+function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not recorded; verify before comparing',type:s.type==='sim'?'X Golf numbers from photos':TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
  if(g.nine)o.nineToNine=g.nine.targets.map((t,i)=>({target_m:t,fromPin_m:g.nine.prox[i]})).filter(x=>x.fromPin_m!=null);
  if(g['base-app'])o.baselineApproach=g['base-app'].targets.map((t,i)=>({target_m:t,fromPin_m:g['base-app'].prox[i]})).filter(x=>x.fromPin_m!=null);
  const d=g.driver||g['base-drv'];if(d)o.driverTest=d.balls;
@@ -1225,6 +1225,9 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
 /* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
 window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,ready:()=>profileReady||!window.claude?.use,
  sessions:()=>sessions,addRound:r=>saveSession({id:uid(),date:today(),units:unitsFor(),type:'play',feel:'',shots:[],swing:[],games:{round:{kind:'round',...r}},done:{}}),
+ // Shots read from photos of the sim screen, always in m and km/h. One session a day holds them all.
+ shotsToday:()=>sessions.find(s=>s.date===today()&&s.type==='sim')?.shots||[],
+ addShots:async rows=>{const s=sessions.find(x=>x.date===today()&&x.type==='sim')||{id:uid(),date:today(),units:{distance:'m',speed:'km/h'},type:'sim',feel:'',shots:[],swing:[],games:{},done:{}};await saveSession({...clone(s),shots:[...s.shots,...rows]})},
  setHand:async h=>{profile.hand=h;localProfileEdits.add('hand');await saveProfile()},
  setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */

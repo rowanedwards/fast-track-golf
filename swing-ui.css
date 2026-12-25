@@ -136,3 +136,8 @@ body.watching #studio{padding-top:calc(10px + env(safe-area-inset-top))}
 body.watching .nav{display:none}body.watching{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #studio .say[hidden]{display:none}
 #studio .shoot+.sheet,#studio .sheet+.sheet{margin-top:14px}#studio .sheet .games{margin-top:12px}
+#studio .sim h3{margin:0 0 4px}#studio .sim p{margin:0 0 10px}#studio .shoot+.sim{margin-top:14px}
+#studio .shots,#studio .clubs{list-style:none;margin:12px 0;padding:0}
+#studio .shots li,#studio .clubs li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#studio .shots b{display:block}#studio .shots button{min-width:44px;min-height:44px}
+#studio .done li p{margin:2px 0}#studio .done li.few,#studio .done li.same{border-color:var(--line)}#studio .done li.worse{border-color:var(--flag)}#studio .done small.better{color:var(--ok);font-weight:600}

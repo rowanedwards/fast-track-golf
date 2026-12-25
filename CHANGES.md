@@ -1,3 +1,10 @@
+# 25 December 2026, X Golf numbers and tuning (Claude, at Rowan's request)
+- One card on the Coach screen, "At X Golf?": pick photos of the sim screen, check the shots Claude read, save. Repeated shots are skipped, impossible numbers are left blank, a missing club is asked for once.
+- "Is it helping?" compares ball flight before and after a swing problem went away: same club only, at least 6 shots each side, and only a gap of more than 2.2 standard errors is called a change (`flight.mjs`). Which number each problem should move (`MOVES`) is coaching logic, not a study. It is a before and after, so it cannot prove the cause.
+- Claude's swing check also gets the club averages, as support only.
+- `tune.mjs` reports how the fault limits fit Rowan's own swings once 10 or more are saved. It changes nothing: limits stay based on tour players.
+- Not checked: a real X Golf photo, and Claude's real reading of one (mocked in tests).
+
 # 25 December 2026, fixes from the Codex and Grok review (Claude, at Rowan's request)
 - Fixed problems no longer come back after clean swings. A problem both camera angles can show follows the angle being filmed. Choosing a different problem changes the card and the replay too.
 - Saving: a swing is stored in one go, or he is told. Changes and deletes made without signal are kept (`dirty`, `gone`) and sent on reconnect or next open. Records are updated in place by `receive`. Fix taps and games compare contents, not counts, and listen for the other device.
