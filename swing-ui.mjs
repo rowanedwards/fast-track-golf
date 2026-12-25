@@ -35,7 +35,7 @@ const idb = () => new Promise((y, n) => { const r = indexedDB.open('ftg-swings',
 async function local(store, mode, fn) { try { const d = await idb(); return await new Promise((y, n) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => y(q && q.result); t.onerror = () => n(t.error); t.onabort = () => n(t.error); }); } catch (e) { console.warn('device storage', e); return null; } }
 const clean = o => JSON.parse(JSON.stringify(o));
 function record(sw, more) {
-  return clean({ id: uid(), at: Date.now(), view: sw.view, club: sw.club, slow: sw.slow, w: sw.w, h: sw.h, tracked: sw.tracked, keys: sw.keys, an: sw.an, times: sw.frames.map(f => Math.round(f.t * 1000) / 1000), poses: sw.tracked ? E.packPoses(sw.frames, sw.w, sw.h) : '', ...more });
+  return clean({ id: uid(), at: Date.now(), view: sw.view, club: sw.club, slow: sw.slow, w: sw.w, h: sw.h, tracked: sw.tracked, ball: sw.ball || null, keys: sw.keys, an: sw.an, times: sw.frames.map(f => Math.round(f.t * 1000) / 1000), poses: sw.tracked ? E.packPoses(sw.frames, sw.w, sw.h) : '', ...more });
 }
 async function keepSwing(sw, more) {
   const rec = record(sw, more); list.set(rec.id, rec); loaded.set(rec.id, sw); trimLoaded(rec.id);
@@ -73,7 +73,7 @@ async function load(rec) {
     const b = await local('img', 'readonly', s => s.get(rec.id + '/' + i)), im = new Image(), src = b ? URL.createObjectURL(b) : rec.sheets?.[i] ? '/_blob/' + encodeURIComponent(rec.sheets[i]) : '';
     if (!src) throw new Error('The pictures for this swing are on another device.'); im.src = src; await im.decode(); sheets.push(im);
   }
-  const P = rec.poses ? E.unpackPoses(rec.poses, rec.w, rec.h) : [], sw = { view: rec.view, club: rec.club, slow: rec.slow, w: rec.w, h: rec.h, tracked: rec.tracked, keys: rec.keys, an: rec.an, sheets, frames: rec.times.map((t, i) => ({ t, P: P[i] || null })) };
+  const P = rec.poses ? E.unpackPoses(rec.poses, rec.w, rec.h) : [], sw = { view: rec.view, club: rec.club, slow: rec.slow, w: rec.w, h: rec.h, tracked: rec.tracked, ball: rec.ball || null, keys: rec.keys, an: rec.an, sheets, frames: rec.times.map((t, i) => ({ t, P: P[i] || null })) };
   loaded.set(rec.id, sw); trimLoaded(rec.id); return sw;
 }
 const mine = () => [...list.values()].filter(r => r.col === 'swings').sort((a, b) => b.at - a.at);
@@ -90,6 +90,8 @@ const drillLine = c => { const d = F.drillFor(c); return d.name + ': ' + d.steps
 const asPriority = c => ({ k: c.k, fault: E.FAULT_NAMES[c.k], drill: drillLine(c), outside: E.FAULTS[c.k].cue, body: '' });
 // Keep the Plan tab on the same problem, unless its priority came from him or from his ball data.
 function planPriority() { const c = plan().cur, p = host.profile().priority; if (!c || !host.ready() || p?.fault && !p.k) return; const n = asPriority(c); if (p?.k !== n.k || p.drill !== n.drill) host.setPriority(n).catch(e => console.warn('priority', e)); }
+
+const spotOf = (p, keys) => p.i > 0 ? p.i : keys[p.phase]; // the frame a point is about
 
 /* ---------- the player: one swing, or yours beside a pro's ---------- */
 class Player {
@@ -110,9 +112,9 @@ class Player {
     }
     this.draw(); requestAnimationFrame(this.tick);
   }
-  stops() { return [...new Set(this.points.filter(p => p.main).map(p => this.me.keys[p.phase]))]; } // pause on the thing to fix
+  stops() { return [...new Set(this.points.filter(p => p.main).map(p => spotOf(p, this.me.keys)))]; } // pause on the thing to fix
   get points() { return ui.points || []; }
-  active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => Math.abs(this.me.keys[p.phase] - i) <= 2) || null; }
+  active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => Math.abs(spotOf(p, this.me.keys) - i) <= 2) || null; }
   draw() {
     const { cv, g, me, pro } = this; if (!cv || !me || !cv.isConnected) return;
     const W = cv.parentElement.clientWidth, side = pro && ui.mode !== 'ghost', pw = side ? (W - 4) / 2 : W, maxH = Math.max(300, innerWidth < 860 ? innerHeight * 0.58 : Math.min(innerHeight - 370, 760));
@@ -152,6 +154,7 @@ class Player {
     g.strokeStyle = red; g.lineWidth = 5 * u; g.lineCap = 'round'; for (const [a, b] of d.bones) if (P[a] && P[b]) { g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
     for (const m of d.marks) {
       g.strokeStyle = lime; g.lineWidth = 3 * u;
+      if (m.type === 'dot') { g.fillStyle = red; g.strokeStyle = '#fff'; g.lineWidth = 2 * u; g.beginPath(); g.arc(m.p.x, m.p.y, 6 * u, 0, 7); g.fill(); g.stroke(); }
       if (m.type === 'zone') { g.setLineDash([7 * u, 5 * u]); g.beginPath(); g.arc(m.p.x, m.p.y, Math.max(m.r, 12 * u), 0, 7); g.stroke(); g.setLineDash([]); }
       if (m.type === 'line') { g.setLineDash([9 * u, 6 * u]); g.beginPath(); g.moveTo(m.a.x, m.a.y); g.lineTo(m.b.x, m.b.y); g.stroke(); g.setLineDash([]); }
       if (m.type === 'arrow') {
@@ -181,7 +184,7 @@ function homeHTML() {
    <h2>${c ? 'Film a check swing' : 'Show me your swing'}</h2>
    <div class="seg" role="group" aria-label="Club">${Object.entries(CLUBS).map(([k, l]) => `<button data-c="club" data-v="${k}" aria-pressed="${cfg.club === k}">${l}</button>`).join('')}</div>
    <div class="two">${fileBtn('c-film', ICON.film + 'Film', 'huge', 'capture="environment"')}${fileBtn('c-up', ICON.up + 'Upload', 'huge alt')}</div>
-   <p>${c ? 'One swing, whole body in the picture. ' + ANGLE[c.view] : 'One swing, whole body in the picture. I find the biggest problem, give you the drill, and we work on it until it is gone.'}</p>
+   <p>${c ? 'One swing, whole body in the picture. ' + ANGLE[c.view] : 'One swing, whole body in the picture. ' + ANGLE.face}</p>
    <button class="free" data-c="live">Hands-free: watch me hit balls</button><p id="c-live" role="status" hidden></p>
   </div>${doneHTML(pl)}</div>
   <div><section><div class="hd"><h2>Your swings</h2>${S.length ? `<small>${S.length} saved</small>` : ''}</div>
@@ -192,7 +195,7 @@ const tile = (r, tag, sub, act, on) => `<button class="tile ${on ? 'on' : ''}" d
 function proStrip() {
   return `<div class="strip">${proNames().map(n => { const c = proClips(n), views = [...new Set(c.map(x => VIEWN[x.view]))]; return `<button class="tile ${ui.proName === n && ui.screen === 'swing' ? 'on' : ''}" data-c="pro" data-n="${esc(n)}"><span class="pic" ${c[0] ? `data-th="${esc(c[0].id)}"` : ''}>${c[0] ? '' : `<span class="ini">${esc(n.split(' ').map(x => x[0]).join(''))}</span>`}<span class="tag">${c[0] ? 'Compare' : 'Add clip'}</span></span>${esc(n)}<small>${esc(views.join(', ') || 'No clip yet')}</small></button>`; }).join('')}</div>`;
 }
-const ANGLE = { face: 'Face on: phone in front of you, square to your chest, at hand height.', dtl: 'Down the line: phone behind you, in line with your hands, pointing at the target.', null: 'Face on or down the line, either works for this one.' };
+const ANGLE = { face: 'Phone in front of you, square to your chest, at hand height. Feet and ball in the picture, slo-mo if you have it.', dtl: 'Phone behind you, in line with your hands, pointing at the target.' };
 const low = k => E.FAULT_NAMES[k].toLowerCase();
 function tagOf(r, pl) { const n = pl.notes[r.id]; if (!n || !n.k || n.kind === 'blind') return topFault(r); return n.kind === 'clean' || n.kind === 'fixed' ? n.kind === 'fixed' ? '✓ Fixed' : '✓ Clean' : E.FAULT_NAMES[n.k]; }
 // one mark a swing, oldest first, with room left for the swings still needed
@@ -235,7 +238,7 @@ const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.1, '⅒×']];
 function screenHTML(rec, pro) {
   const k = rec.keys, n = rec.times.length, flags = new Set(ui.points.map(p => p.phase));
   return `<div class="screen"><div class="stage"><canvas id="c-cv" role="img" aria-label="Swing replay${pro ? ' beside ' + esc(ui.proName) : ' with skeleton'}"></canvas><button class="back" data-c="${pro ? 'solo' : 'home'}">${pro ? 'Just mine' : 'Back'}</button>${pro ? `<span class="who r">${esc(ui.proName)}</span>` : ''}</div>
-  <div class="say" id="c-say"></div><div class="ctl"><div class="row"><button class="play" data-c="play" aria-label="Play or pause">${ICON.pause}</button><div class="track">${rec.tracked ? ui.points.map(p => `<i style="left:calc(8px + (100% - 16px) * ${k[p.phase] / (n - 1)})"></i>`).join('') : ''}<input type="range" id="c-pos" min="0" max="${n - 1}" step="0.05" value="0" aria-label="Move through the swing"></div></div>
+  <div class="say" id="c-say"></div><div class="ctl"><div class="row"><button class="play" data-c="play" aria-label="Play or pause">${ICON.pause}</button><div class="track">${rec.tracked ? ui.points.map(p => `<i style="left:calc(8px + (100% - 16px) * ${spotOf(p, k) / (n - 1)})"></i>`).join('') : ''}<input type="range" id="c-pos" min="0" max="${n - 1}" step="0.05" value="0" aria-label="Move through the swing"></div></div>
   ${rec.tracked ? `<div class="phases">${E.PHASES.map(p => `<button data-c="phase" data-v="${p}" class="${flags.has(p) ? 'flag' : ''}" aria-pressed="false">${SHORT[p]}</button>`).join('')}</div>` : ''}
   <div class="row"><button data-c="speed" aria-label="Playback speed">${SPEEDS.find(s => s[0] === cfg.speed)?.[1] || '¼×'} speed</button>${rec.tracked ? `<button data-c="skel" aria-pressed="${cfg.skel}">Skeleton</button><button data-c="trace" aria-pressed="${cfg.trace}">Hand path</button>` : ''}${pro ? `<button data-c="ghost" aria-pressed="${ui.mode === 'ghost'}">Overlay</button>` : ''}</div></div></div>`;
 }
@@ -244,8 +247,8 @@ function fixHTML(rec) {
   const wait = ui.asking === rec.id ? '<p class="mute" role="status">Claude is looking at your swing as well…</p>' : ui.aiErr ? `<p class="mute">${esc(ui.aiErr)} <button class="quiet" data-c="ask">Try again</button></p>` : sample && imgMax && !ai ? '<div class="btns"><button data-c="ask">Ask Claude to look closer</button></div>' : '';
   const aiCard = (small, foot) => `<div class="fix"><small>${small}</small><h2>${esc(ai.fix)}</h2><p>${esc(ai.why)}</p><dl>${ai.feel ? `<div><dt>Think about</dt><dd>${esc(ai.feel)}</dd></div>` : ''}${ai.drill ? `<div><dt>Before the next ball</dt><dd>${esc(ai.drill)}</dd></div>` : ''}${ai.good ? `<div><dt>Keep doing</dt><dd>${esc(ai.good)}</dd></div>` : ''}</dl>${foot}</div>`;
   if (!rec.tracked) return ai?.fix ? aiCard('Fix this first', '<p class="mute">There is no skeleton on this one, so I cannot track whether it gets fixed.</p>') : `<div class="fix"><h2>Replay only</h2><p>The body tracker could not start here, so there is no skeleton on this one. ${sample ? 'Claude can still coach you from the pictures.' : ''}</p>${rec.why ? `<small>Reason: ${esc(rec.why)}</small>` : ''}${wait}</div>`;
-  const good = ai?.good ? `<p><b>Keep doing:</b> ${esc(ai.good)}</p>` : '', angle = rec.view === 'face' ? 'dtl' : 'face';
-  if (!note || note.kind === 'none') return ai?.fix && !ai.fault ? aiCard('Claude would work on', '<p class="mute">The skeleton cannot measure this one, so judge it by the ball flight.</p>') : `<div class="fix good"><small>Your swing</small><h2>Nothing big to fix</h2><p>Everything I can measure from this angle is where it should be. Film it ${VIEWN[angle].toLowerCase()} next, or compare with a pro.</p>${good}${wait}</div>`;
+  const good = ai?.good ? `<p><b>Keep doing:</b> ${esc(ai.good)}</p>` : '', more = 'Film a few more to be sure, or put it beside a pro.';
+  if (!note || note.kind === 'none') return ai?.fix && !ai.fault ? aiCard('Claude would work on', '<p class="mute">The skeleton cannot measure this one, so judge it by the ball flight.</p>') : `<div class="fix good"><small>Your swing</small><h2>Nothing big to fix</h2><p>Everything I can measure from this angle is where it should be. ${more}</p>${good}${wait}</div>`;
   // the problem card: what is wrong, what it costs, the drill
   const prob = (k, small, line, t) => { const own = ai && ai.fault === k, now = c && c.k === k, D = now ? F.drillFor(c) : null;
     return `<div class="fix"><small>${small}</small><h2>${esc(E.FAULT_NAMES[k])}</h2><p>${line}</p><dl><div><dt>What it costs you</dt><dd>${esc(own && ai.why || F.COST[k])}</dd></div><div><dt>Think about</dt><dd>${esc(own && ai.feel || E.FAULTS[k].cue)}</dd></div></dl>${ai?.fix && !own ? `<p><b>Claude also noticed:</b> ${esc(ai.fix)}. ${esc(ai.why)}</p>` : ''}${good}${now ? stubborn(c) : ''}<div class="btns">${D ? `<button class="pri" data-c="drill">Drill: ${esc(D.name)}</button>` : ''}${ui.points.some(p => p.main) ? '<button data-c="showfix">Show me</button>' : ''}${now && host.profile().priority?.fault && !host.profile().priority.k ? '<button class="quiet" data-c="prio">Use this in my plan too</button>' : ''}</div>${wait}</div>`; };
@@ -253,9 +256,9 @@ function fixHTML(rec) {
   if (note.kind === 'new') return prob(k, 'The problem to fix', esc(F0.what) + num, t);
   if (note.kind === 'back') return prob(k, 'This one came back', esc(F0.what) + num, t);
   if (note.kind === 'still') { const p = note.prev, closer = p && !p.clean && t.gap < p.gap * 0.8 && t.text !== p.text; return prob(k, closer ? 'Closer, not there yet' : 'Still working on', `${marksHTML(note.tries)}${closer ? `Was ${esc(p.text)}, now ${esc(t.text)}. Aim: ${esc(t.aim)}.` : esc(F0.what) + num}`, t); }
-  if (note.kind === 'blind') return `<div class="fix"><small>Working on: ${esc(low(k))}</small><h2>${note.wrong ? 'Wrong angle for this one' : 'I could not see it'}</h2><p>${note.wrong ? `This video is ${VIEWN[rec.view].toLowerCase()}. ${esc(E.FAULT_NAMES[k])} only shows ${VIEWN[note.view].toLowerCase()}, so this swing does not count for or against.` : 'That part of your body was hidden, so this swing does not count for or against.'}</p><p>${ANGLE[note.view]}</p>${good}${now ? `<div class="btns"><button class="pri" data-c="drill">Drill: ${esc(F.drillFor(c).name)}</button></div>` : ''}${wait}</div>`;
+  if (note.kind === 'blind') return `<div class="fix"><small>Working on: ${esc(low(k))}</small><h2>I could not see it</h2><p>${/^ball_/.test(k) ? 'I could not pick out the ball' : 'That part of your body was hidden'}, so this swing does not count for or against.</p><p>${ANGLE[note.view]}</p>${good}${now ? `<div class="btns"><button class="pri" data-c="drill">Drill: ${esc(F.drillFor(c).name)}</button></div>` : ''}${wait}</div>`;
   if (note.kind === 'clean') return `<div class="fix good"><small>Working on: ${esc(low(k))}</small><h2>That one was clean</h2>${marksHTML(note.tries)}<p>${esc(F0.good)}${num} ${ruleText(note.clean)}</p>${good}<div class="btns">${now ? '<button data-c="drill">Back to the drill</button>' : ''}</div>${wait}</div>`;
-  const won = `<div class="fix good"><small>${note.once ? 'Gone' : 'Fixed'}</small><h2>${esc(E.FAULT_NAMES[k])}</h2>${marksHTML(note.tries)}<p>${note.once ? 'It only showed up once, so it may have been a one-off.' : `Clean in ${note.clean} of your last ${Math.min(F.WINDOW, note.tries.length)}.${num}`} I will keep an eye on it and tell you if it comes back.</p>${note.next ? '' : `<p>Nothing else to fix from this angle. Film it ${VIEWN[angle].toLowerCase()} next.</p>${good}${wait}`}</div>`;
+  const won = `<div class="fix good"><small>${note.once ? 'Gone' : 'Fixed'}</small><h2>${esc(E.FAULT_NAMES[k])}</h2>${marksHTML(note.tries)}<p>${note.once ? 'It only showed up once, so it may have been a one-off.' : `Clean in ${note.clean} of your last ${Math.min(F.WINDOW, note.tries.length)}.${num}`} I will keep an eye on it and tell you if it comes back.</p>${note.next ? '' : `<p>Nothing else stands out. ${more}</p>${good}${wait}`}</div>`;
   return won + (note.next ? prob(note.next, 'Next problem', esc(E.FAULTS[note.next].what)) : '');
 }
 const pointRow = (p, i) => `<li><button data-c="point" data-i="${i}" aria-pressed="false"><span><b>${esc(p.title)}</b><small>${esc(p.text)}</small></span><small>${E.PHASE_NAMES[p.phase]}</small></button></li>`;
@@ -319,7 +322,7 @@ function buildPoints() {
   if (ui.pro) {
     const seen = new Set(); ui.points = E.compare(me, me.an, ui.pro, ui.pro.an).filter(d => d.big && !seen.has(d.k) && seen.add(d.k)).slice(0, 6).map((d, i) => ({ ...d, k: null, title: d.name + ' at ' + (d.phase === 'top' ? 'the top' : E.PHASE_NAMES[d.phase].toLowerCase()), main: !i })); return;
   }
-  const P = me.an.faults.slice(0, 5).map(f => { const j = F.judge(rec, f.k); return { k: f.k, phase: f.phase, title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what + (j && f.k !== 'finish' ? ' ' + j.text[0].toUpperCase() + j.text.slice(1) + ', aim for ' + j.aim + '.' : ''), main: false }; });
+  const P = me.an.faults.slice(0, 5).map(f => { const j = F.judge(rec, f.k); return { k: f.k, phase: f.phase, ...(f.i > 0 ? { i: f.i } : {}), title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what + (j && f.k !== 'finish' ? ' ' + j.text[0].toUpperCase() + j.text.slice(1) + ', aim for ' + j.aim + '.' : ''), main: false }; });
   const ai = rec.ai, note = plan().notes[rec.id], k = note && (note.next || note.k); // the replay stops on the problem being worked on
   for (const p of P) p.main = p.k === k;
   if (note?.kind === 'fixed' && !note.next) P.forEach(p => { p.main = false; });
@@ -358,7 +361,7 @@ async function take(blob, { pro = null } = {}) {
   } catch (e) { if (my !== run || e.stopped) return null; console.error(e); ui.err = e.message || String(e); if (pro) { ui.err = pro + ': ' + ui.err; } show('fail'); return null; } finally { lock?.release?.().catch(() => {}); }
 }
 
-const verdict = n => !n || n.kind === 'none' ? 'Good swing. Nothing big to fix.' : n.kind === 'blind' ? 'I cannot judge that one from this angle.' : n.kind === 'clean' ? `Clean. That is ${n.clean} of ${F.NEED}.` : n.kind === 'fixed' ? 'That is fixed. ' + (n.next ? 'Next problem. ' + E.FAULTS[n.next].what + ' ' + E.FAULTS[n.next].cue : 'Good work.') : n.kind === 'still' ? 'Still there. ' + E.FAULTS[n.k].cue : E.FAULTS[n.k].what + ' ' + E.FAULTS[n.k].cue;
+const verdict = n => !n || n.kind === 'none' ? 'Good swing. Nothing big to fix.' : n.kind === 'blind' ? 'I could not see that one well enough.' : n.kind === 'clean' ? `Clean. That is ${n.clean} of ${F.NEED}.` : n.kind === 'fixed' ? 'That is fixed. ' + (n.next ? 'Next problem. ' + E.FAULTS[n.next].what + ' ' + E.FAULTS[n.next].cue : 'Good work.') : n.kind === 'still' ? 'Still there. ' + E.FAULTS[n.k].cue : E.FAULTS[n.k].what + ' ' + E.FAULTS[n.k].cue;
 
 /* ---------- Claude ---------- */
 const still = async (sw, ph) => V.blobOf(V.stillOf(sw, sw.keys[ph]), 0.8);
@@ -452,8 +455,8 @@ const ACT = {
   club: b => { cfg.club = b.dataset.v; saveCfg(); root.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   open: b => openSwing(b.dataset.id), pro: b => openPro(b.dataset.n), addpro: () => show('add', { addName: '' }), addclip: () => show('add', { addName: ui.proName }),
   solo: () => openSwing(ui.id, { auto: false }), play: () => { player.focus = null; player.play(!player.playing); },
-  phase: b => player.go(player.me.keys[b.dataset.v]), point: b => { const p = ui.points[b.dataset.i]; player.go(player.me.keys[p.phase], p); seeStage(); },
-  showfix: () => { const p = ui.points.find(x => x.main); if (p) { player.go(player.me.keys[p.phase], p); seeStage(); } },
+  phase: b => player.go(player.me.keys[b.dataset.v]), point: b => { const p = ui.points[b.dataset.i]; player.go(spotOf(p, player.me.keys), p); seeStage(); },
+  showfix: () => { const p = ui.points.find(x => x.main); if (p) { player.go(spotOf(p, player.me.keys), p); seeStage(); } },
   speed: b => { const i = SPEEDS.findIndex(s => s[0] === cfg.speed); cfg.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; saveCfg(); b.textContent = SPEEDS.find(s => s[0] === cfg.speed)[1] + ' speed'; },
   skel: b => flip(b, 'skel'), trace: b => flip(b, 'trace'), ghost: b => { ui.mode = ui.mode === 'ghost' ? 'side' : 'ghost'; b.setAttribute('aria-pressed', ui.mode === 'ghost'); player.draw(); },
   ask: () => askCoach(list.get(ui.id), ui.me), askcmp: askCompare,

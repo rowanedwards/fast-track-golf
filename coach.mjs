@@ -32,11 +32,13 @@ export function features(P, loose = false) {
 
 // Approximate address ranges from mainstream coaching guides. 2D phone video: a guide, not a ruler.
 export const SETUP = {
-  stance: { n: 'Stance width', r: { driver: [1.1, 1.5], iron: [0.85, 1.25], wedge: [0.65, 1.05] }, lo: ['Stance is narrow.', 'Widen your feet a touch.'], hi: ['Stance is wide.', 'Bring your feet in a touch.'] },
+  stance: { n: 'Stance width', r: { driver: [1.1, 1.85], iron: [0.9, 1.6], wedge: [0.75, 1.45] }, lo: ['Stance is narrow.', 'Widen your feet a touch.'], hi: ['Stance is wide.', 'Bring your feet in a touch.'] },
   spine: { n: 'Forward bend', r: { driver: [24, 42], iron: [28, 46], wedge: [30, 50] }, lo: ['You are standing too upright.', 'Hinge more from the hips, chest over the ball.'], hi: ['You are bent over too far.', 'Stand a little taller.'] },
   knee: { n: 'Knee flex', r: { driver: [140, 170], iron: [140, 170], wedge: [140, 170] }, lo: ['Too much knee bend.', 'Straighten your legs slightly.'], hi: ['Legs are locked straight.', 'Soften your knees.'] }
 };
 
+// Where the ball sits between the feet: 0 = trail ankle, 1 = lead ankle. Tour irons measured 0.37 to 0.86 on video.
+export const BALL = { driver: [0.6, 1.15], iron: [0.3, 0.95], wedge: [0.2, 0.8] };
 // what = what happened, cue = what to feel next swing, good = said when it is fixed
 export const FAULTS = {
   stance_lo: { w: 1.2, what: SETUP.stance.lo[0], cue: SETUP.stance.lo[1], good: 'Stance width is good.' },
@@ -51,18 +53,23 @@ export const FAULTS = {
   headFwd: { w: 0.9, what: 'Your head moved ahead of the ball.', cue: 'Stay behind the ball through the strike.', good: 'Head stayed behind the ball.' },
   lift: { w: 1.0, what: 'You stood up through the strike.', cue: 'Keep your chest down until the ball has gone.', good: 'You stayed down through it.' },
   dip: { w: 0.8, what: 'Your head dropped a lot.', cue: 'Stay tall as you turn back.', good: 'Head height stayed level.' },
-  armBend: { w: 0.6, what: 'Your lead arm folded at the top.', cue: 'Shorter backswing, lead arm long.', good: 'Lead arm stayed long.' },
   standUp: { w: 1.1, what: 'You lost your posture coming down.', cue: 'Keep your chest over the ball through the strike.', good: 'Posture held.' },
   earlyExt: { w: 1.1, what: 'Your hips moved in towards the ball.', cue: 'Keep your backside back, as if against a wall.', good: 'Hips stayed back.' },
+  ball_lo: { w: 1.2, what: 'The ball is too far back in your stance.', cue: 'Move the ball towards your lead foot.', good: 'Ball position is good.' },
+  ball_hi: { w: 1.2, what: 'The ball is too far forward in your stance.', cue: 'Move the ball back towards the middle.', good: 'Ball position is good.' },
+  reverse: { w: 1.1, what: 'Your upper body leaned towards the target at the top.', cue: 'Feel your chest over your trail leg at the top.', good: 'You stayed behind it at the top.' },
+  level: { w: 1.0, what: 'Your chest got over the top of the ball at the strike.', cue: 'Trail shoulder goes down and under, not out.', good: 'Good side bend at the strike.' },
+  wing: { w: 0.8, what: 'Your lead arm folded straight after the ball.', cue: 'Long arms past the ball. Shake hands with the target.', good: 'Good extension past the ball.' },
+  brace: { w: 0.7, what: 'Your lead leg stayed bent through the strike.', cue: 'Push the ground away with your lead foot as you hit.', good: 'Lead leg posted up well.' },
   tempoFast: { w: 0.5, what: 'That was rushed.', cue: 'Smooth back. Count one, two, then hit.', good: 'Tempo was smooth.' },
   tempoSlow: { w: 0.4, what: 'Slow back, then a snatch from the top.', cue: 'Keep the backswing moving. One smooth pace.', good: 'Tempo was smooth.' },
   finish: { w: 0.45, what: 'You fell out of the finish.', cue: 'Hold your finish, balanced on the lead foot, until the ball lands.', good: 'Balanced finish.' }
 };
 
-export function setupCheck(P, view, club) {
+export function setupCheck(P, view, club, T) {
   const out = {};
   if (view === 'face') {
-    if (seen(P, 11, 12, 27, 28) && Math.abs(P[11].x - P[12].x) > 4) out.stance = Math.abs(P[27].x - P[28].x) / Math.abs(P[11].x - P[12].x);
+    if (seen(P, 11, 12, 27, 28) && Math.abs(P[11].x - P[12].x) > 4) out.stance = Math.abs(P[27].x - P[28].x) / (T ? T * 0.8 : Math.abs(P[11].x - P[12].x)); // shoulders are 0.8 of a torso wide, and that is steadier than measuring them
   } else {
     const f = features(P);
     if (f) out.spine = f.spine;
@@ -171,7 +178,9 @@ export class Coach {
   }
 
   analyse(s) {
-    const a = s.addr, T = a.torso, top = s.top, imp = s.impact, view = a.view, club = this.club;
+    // Face on, the torso looks short when the golfer bends over, so scale by shoulder to ankle height instead: 2.8 torsos on tour players.
+    const an = s.addr.view === 'face' && seen(s.addr.P, 27, 28) ? ((s.addr.P[27].y + s.addr.P[28].y) / 2 - s.addr.sh.y) / 2.8 : 0;
+    const a = s.addr, T = an > a.torso * 0.75 && an < a.torso * 1.8 ? an : a.torso, top = s.top, imp = s.impact, view = a.view, club = this.club;
     const backDir = Math.sign(top.f.hands.x - a.hands.x) || 1, tg = -backDir; // tg: image direction of the target
     const near = (fr, n = 1) => { const i = s.frames.indexOf(fr); return s.frames.slice(Math.max(0, i - n), i + n + 1).filter(x => x.f); };
     const avgPt = (frs, key) => { const v = frs.map(x => x.f[key]).filter(Boolean); return v.length ? { x: mean(v.map(p => p.x)), y: mean(v.map(p => p.y)) } : null; };
@@ -191,7 +200,7 @@ export class Coach {
     const back = top.t - s.tStart, down = Math.max(0.05, tImp - top.t);
     m.back = back; m.down = down; m.tempo = back / down;
     if (m.tempo < 1.7 && back < 0.6) add('tempoFast', (1.7 - m.tempo) / 0.5 + 0.3);
-    else if (m.tempo > 4.6) add('tempoSlow', (m.tempo - 4.6) / 1.2 + 0.3);
+    else if (m.tempo > 5.6) add('tempoSlow', (m.tempo - 5.6) / 1.2 + 0.3);
 
     const topN = near(top), impN = near(imp);
     const headTop = avgPt(topN, 'nose'), headImp = avgPt(impN, 'nose'), hipTop = avgPt(topN, 'hp'), hipImp = avgPt(impN, 'hp');
@@ -202,12 +211,21 @@ export class Coach {
       if (headTop) { m.headDrop = pct(headTop.y - a.nose.y); if (m.headDrop > 14) add('dip', (m.headDrop - 14) / 8 + 0.3); }
     }
     if (view === 'face') {
-      if (a.nose && headTop) { m.headBack = pct((headTop.x - a.nose.x) * backDir); if (m.headBack > 13) add('headBack', (m.headBack - 13) / 8 + 0.4); }
-      if (a.nose && headImp) { m.headFwd = pct((headImp.x - a.nose.x) * tg); if (m.headFwd > 11) add('headFwd', (m.headFwd - 11) / 8 + 0.4); }
-      if (hipTop) { m.sway = pct((hipTop.x - a.hp.x) * backDir); if (m.sway > 10) add('sway', (m.sway - 10) / 7 + 0.4); }
-      if (hipImp) { m.shift = pct((hipImp.x - a.hp.x) * tg); if (m.shift < 8) add('hangBack', (8 - m.shift) / 9 + 0.3); }
-      const P = top.P, lead = (a.P[11].x - a.P[12].x) * tg > 0 ? [11, 13, 15] : [12, 14, 16];
-      if (P && lead.every(i => P[i] && P[i].v > 0.6)) { m.leadArm = angAt(P[lead[0]], P[lead[1]], P[lead[2]]); if (m.leadArm < 135) add('armBend', (135 - m.leadArm) / 25 + 0.3); }
+      // limits sit just outside what 11 tour swings filmed face on measured with this same tracker
+      if (a.nose && headTop) { m.headBack = pct((headTop.x - a.nose.x) * backDir); if (m.headBack > 28) add('headBack', (m.headBack - 28) / 8 + 0.4); }
+      if (a.nose && headImp) { m.headFwd = pct((headImp.x - a.nose.x) * tg); if (m.headFwd > 20) add('headFwd', (m.headFwd - 20) / 8 + 0.4); }
+      if (hipTop) { m.sway = pct((hipTop.x - a.hp.x) * backDir); if (m.sway > 14) add('sway', (m.sway - 14) / 7 + 0.4); }
+      if (hipImp) { m.shift = pct((hipImp.x - a.hp.x) * tg); if (m.shift < 14) add('hangBack', (14 - m.shift) / 9 + 0.3); }
+      const behind = frs => mean(frs.map(x => Math.atan2((x.f.hp.x - x.f.sh.x) * tg, x.f.hp.y - x.f.sh.y) * 180 / Math.PI)); // upper body tilt away from the target
+      m.lean = behind(topN); if (m.lean < -6) add('reverse', (-6 - m.lean) / 6 + 0.4);
+      m.side = behind(impN); if (m.side < 5) add('level', (5 - m.side) / 6 + 0.4);
+      const lead = (a.P[11].x - a.P[12].x) * tg > 0 ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28], L = (P, ix) => ix.every(i => P && P[i] && P[i].v > 0.55) ? angAt(P[ix[0]], P[ix[1]], P[ix[2]]) : null;
+      const best = v => { v = v.filter(x => x != null); return v.length ? Math.max(...v) : undefined; };
+      m.legImp = best(s.frames.filter(x => x.t >= imp.t - 0.02 && x.t <= imp.t + 0.12).map(x => L(x.P, lead.slice(3)))); if (m.legImp < 150) add('brace', (150 - m.legImp) / 15 + 0.3);
+      const ext = s.frames.find(x => x.t > imp.t && x.f && x.f.hands && (x.f.hands.x - a.hands.x) * tg > T * 0.85); // hands out past the ball
+      if (ext && ext.t < imp.t + 0.25) { m.armExt = best(near(ext).map(x => L(x.P, lead.slice(0, 3)))); m.extT = ext.t; if (m.armExt < 138) add('wing', (138 - m.armExt) / 18 + 0.3); }
+      const feet = a.P[lead[5]].x - a.P[lead[5] === 27 ? 28 : 27].x;
+      if (a.ball && Math.abs(feet) > T * 0.3) { m.ball = (a.ball.x - a.P[lead[5] === 27 ? 28 : 27].x) / feet; const b = BALL[club] || BALL.iron; if (m.ball < b[0]) add('ball_lo', (b[0] - m.ball) / 0.15 + 0.3); else if (m.ball > b[1]) add('ball_hi', (m.ball - b[1]) / 0.15 + 0.3); }
     } else {
       const spImp = mean(impN.map(x => x.f.spine));
       m.spineAddr = a.spine; m.spineLoss = a.spine - spImp;        // + = stood up
@@ -224,7 +242,7 @@ export class Coach {
     } else m.finishHeld = false;
     if (!m.finishHeld) add('finish', 0.8);
 
-    const su = setupCheck(a.P, view, club);
+    const su = setupCheck(a.P, view, club, T);
     Object.assign(m, su.m);
     for (const f of su.faults) add(f.k, Math.min(2.5, f.sev + 0.3));
     faults.sort((x, y) => y.sev - x.sev);

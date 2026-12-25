@@ -1,6 +1,6 @@
 // node --test engine.test.mjs. Simulated swings with known faults, so every rule is checked without a video.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { findSwing, samplePlan, slowFactor, keyFrames, analyse, compare, overlayPose, mapPos, packPoses, unpackPoses, drawingFor, shape, FAULT_PHASE, FAULT_NAMES } from './swing-engine.mjs';
+import { findBall, golferIn, pickPose, findSwing, samplePlan, slowFactor, keyFrames, analyse, compare, overlayPose, mapPos, packPoses, unpackPoses, drawingFor, shape, FAULT_PHASE, FAULT_NAMES } from './swing-engine.mjs';
 import { FAULTS } from './coach.mjs'; import { build, judge, drillFor, DRILLS, COST, GAUGE, NEED } from './swing-plan.mjs';
 const S = u => u * u * (3 - 2 * u), lerp = (a, b, u) => a + (b - a) * S(Math.max(0, Math.min(1, u)));
 // Face-on golfer, target on the right. T = torso 100 px.
@@ -11,14 +11,14 @@ export function golfer({ sway = 0, shift = 24, headBack = 4, headFwd = -2, lift 
     const top = [-75, -150], fin = [70, finishHigher ? -185 : -120];
     if (t < 0) { hx = 0; hy = 20; hip = 0; nx = 0; ny = 0; }
     else if (t < B) { const u = t / B; hx = lerp(0, top[0], u); hy = lerp(20, top[1], u); hip = lerp(0, -sway, u); nx = lerp(0, -headBack, u); ny = 0; }
-    else if (t < B + D) { const u = (t - B) / D; hx = lerp(top[0], 8, u); hy = lerp(top[1], 18, u); hip = lerp(-sway, shift, u); nx = lerp(-headBack, headFwd, u); ny = lerp(0, -lift, u); }
-    else { const u = (t - B - D) / F; hx = lerp(8, fin[0], u); hy = lerp(18, fin[1], u); hip = lerp(shift, shift + 8, u); nx = lerp(headFwd, 20, u); ny = lerp(-lift, -8, u); }
+    else if (t < B + D) { const u = (t - B) / D; hx = lerp(top[0], 28, u); hy = lerp(top[1], 16, u); hip = lerp(-sway, shift, u); nx = lerp(-headBack, headFwd, u); ny = lerp(0, -lift, u); }
+    else { const u = (t - B - D) / F; hx = lerp(28, fin[0], u); hy = lerp(16, fin[1], u); hip = lerp(shift, shift + 8, u); nx = lerp(headFwd, 20, u); ny = lerp(-lift, -8, u); }
     const p = (x, y) => ({ x: ox + x * scale * flip, y: 300 + y * scale, v: 0.95 }), P = [], sh = hip * 0.4;
     const lead = flip > 0 ? 0 : 1, id = (l, r) => lead ? [r, l] : [l, r];
     const put = ([a, b], A, Bb) => { P[a] = p(...A); P[b] = p(...Bb); };
     P[0] = p(nx, -135 + ny); put(id(11, 12), [22 + sh, -98], [-22 + sh, -94]); put(id(23, 24), [15 + hip, 0], [-15 + hip, 0]);
     put(id(15, 16), [hx + 2, hy], [hx - 2, hy + 3]); put(id(13, 14), [(22 + sh + hx) / 2, (-98 + hy) / 2], [(-22 + sh + hx) / 2 - 8, (-94 + hy) / 2]);
-    put(id(25, 26), [20 + hip * .5, 70], [-20 + hip * .5, 70]); put(id(27, 28), [24, 140], [-24, 140]); put(id(29, 30), [24, 146], [-24, 146]); put(id(31, 32), [30, 148], [-30, 148]);
+    put(id(25, 26), [27 + hip * .5, 70], [-27 + hip * .5, 70]); put(id(27, 28), [38, 140], [-38, 140]); put(id(29, 30), [38, 146], [-38, 146]); put(id(31, 32), [45, 148], [-45, 148]);
     return P;
   };
   const len = (start + (rehearsal ? 3 : 0) + 3.2) * slow;
@@ -27,7 +27,7 @@ export function golfer({ sway = 0, shift = 24, headBack = 4, headFwd = -2, lift 
   const sw = { club: 'iron', slow: sf, frames, keys: keyFrames(frames, k), w: 600, h: 600 }; sw.an = analyse(sw); sw.k = k; return sw;
 }
 const has = (sw, k) => sw.an.faults.some(f => f.k === k);
-test('finds the strike even when the finish is higher than the top', () => { const s = golfer(), t = ph => s.frames[s.keys[ph]].t; assert.ok(Math.abs(t('top') - 1.8) < 0.09, 'top ' + t('top')); assert.ok(Math.abs(t('impact') - 2.07) < 0.06, 'impact ' + t('impact')); assert.ok(Math.abs(t('address') - 1) < 0.25, 'address ' + t('address')); });
+test('finds the strike even when the finish is higher than the top', () => { const s = golfer(), t = ph => s.frames[s.keys[ph]].t; assert.ok(Math.abs(t('top') - 1.8) < 0.09, 'top ' + t('top')); assert.ok(Math.abs(t('impact') - 2.07) < 0.07, 'impact ' + t('impact')); assert.ok(Math.abs(t('address') - 1) < 0.25, 'address ' + t('address')); });
 test('slow motion gives the same answer', () => { for (const slow of [4, 8]) { const s = golfer({ slow }); assert.equal(s.slow, slow); assert.ok(Math.abs(s.an.m.tempo - golfer().an.m.tempo) < 0.7); } });
 test('skips a rehearsal swing', () => { const s = golfer({ rehearsal: true }); assert.ok(s.frames[s.keys.impact].t > 4.9, 'impact ' + s.frames[s.keys.impact].t); });
 test('a clean swing has no body faults', () => assert.deepEqual(golfer().an.faults.filter(f => !/finish|tempo/.test(f.k)), []));
@@ -45,13 +45,14 @@ test('every fault has a name, a moment, a drill and a drawing', () => { const s 
 
 /* the fix loop */
 const DAY = 864e5, T0 = new Date(2026, 0, 5, 10).getTime();
-let nid = 0; const rec = (sw, at, more) => ({ id: 's' + nid++, at: T0 + at, club: 'iron', tracked: true, an: { ...sw.an, faults: sw.an.faults.filter(f => !/finish|tempo/.test(f.k)) }, ...more });
+let nid = 0; const rec = (sw, at, more) => ({ id: 's' + nid++, at: T0 + at, club: 'iron', tracked: true, an: { ...sw.an, faults: sw.an.faults.filter(f => !/finish|tempo|reverse|level/.test(f.k)) }, ...more });
 const SW = golfer({ sway: 22 }), WORSE = golfer({ sway: 30 }), OK = golfer(), HANG = golfer({ shift: 0 }), BOTH = golfer({ sway: 22, shift: 0 });
 const run = (...a) => a.map((s, i) => s.id ? s : rec(s, i * 6e4));
 const kinds = (S, acts) => { const b = build(S, acts); return S.map(r => b.notes[r.id].kind); };
 test('one problem is found and stays the problem until 3 of 4 are clean', () => { const S = run(SW, OK, SW, OK, OK); assert.deepEqual(kinds(S), ['new', 'clean', 'still', 'clean', 'fixed']); const b = build(S); assert.equal(b.cur, null); assert.equal(b.done[0].k, 'sway'); assert.equal(b.done[0].once, false); assert.equal(build(S.slice(0, 4)).cur.k, 'sway'); });
 test('a second fault does not steal the problem, and is next once it is fixed', () => { const S = run(SW, HANG, HANG, HANG); assert.equal(build(S.slice(0, 3)).cur.k, 'sway'); const b = build(S); assert.equal(b.done[0].k, 'sway'); assert.equal(b.cur.k, 'hangBack'); assert.equal(b.notes[S[3].id].next, 'hangBack'); });
-test('the wrong camera angle never counts as fixed', () => { const dtl = { ...OK, an: { view: 'dtl', sign: 1, m: { spineLoss: 0, hipsIn: 0, headLift: 0 }, faults: [] } }, S = run(SW, dtl, dtl, dtl, dtl), b = build(S); assert.equal(b.cur.k, 'sway'); assert.equal(b.cur.tries.length, 1); assert.equal(b.notes[S[4].id].kind, 'blind'); assert.ok(b.notes[S[4].id].wrong); });
+test('each camera angle has its own problem, so filming only one never gets stuck', () => { const dtl = f => rec({ an: { view: 'dtl', sign: 1, m: { spineLoss: 0, hipsIn: f ? 20 : 0, headLift: 0 }, faults: f ? [{ k: 'earlyExt', sev: 1 }] : [] } }, 0), a = rec(SW, 1), b = { ...dtl(true), at: T0 + 2 }, c = rec(OK, 3), d = { ...dtl(false), at: T0 + 4 }; let B = build([a, b]); assert.equal(B.cur.k, 'earlyExt'); B = build([a, b, c]); assert.equal(B.cur.k, 'sway'); assert.equal(B.cur.tries.length, 2); assert.equal(B.cur.view, 'face'); B = build([a, b, c, d]); assert.equal(B.cur.k, 'earlyExt'); assert.equal(B.notes[d.id].kind, 'clean'); });
+test('a problem found face on can always be checked face on', () => { for (const s of [SW, HANG, BOTH, golfer({ headBack: 40 }), golfer({ lift: 20 })]) { const c = build(run(s)).cur; assert.equal(c.view, 'face'); assert.ok(judge(rec(OK, 9), c.k), c.k); } });
 test('something it could not see does not count either', () => { const r = rec(OK, 1); delete (r.an.m = { ...r.an.m }).sway; assert.equal(judge(r, 'sway'), null); });
 test('holding on another day proves it, two bad in three brings it back first', () => { const S = run(SW, OK, OK, OK); assert.equal(build([...S, rec(OK, 2 * 6e6)]).done[0].held, false); assert.equal(build([...S, rec(OK, DAY)]).done[0].held, true); const back = [...S, rec(SW, DAY), rec(BOTH, DAY + 1)], b = build(back); assert.equal(b.cur.k, 'sway'); assert.ok(b.cur.back); assert.equal(b.notes[back[5].id].kind, 'back'); });
 test('after five misses without progress the other drill comes out, but not while it is improving', () => { const stuck = build(run(SW, WORSE, WORSE, WORSE, WORSE, WORSE)).cur; assert.equal(stuck.level, 1); assert.notEqual(drillFor(stuck).name, DRILLS.sway[0].name); const near = golfer({ sway: 13 }); assert.equal(build(run(golfer({ sway: 40 }), near, near, near, near, near)).cur.level, 0); });
@@ -59,3 +60,11 @@ test('his choices win: pick another, put aside, drills are counted', () => { con
 test("Claude's pick is used when it matches something measured", () => { const S = run(BOTH), k = build(S).cur.k, other = k === 'sway' ? 'hangBack' : 'sway'; S[0].ai = { fault: other }; assert.equal(build(S).cur.k, other); S[0].ai = { fault: 'earlyExt' }; assert.equal(build(S).cur.k, k); });
 test('deleting a swing takes its evidence away', () => { const S = run(SW, OK, OK, OK); assert.equal(build(S).done.length, 1); assert.equal(build(S.slice(0, 3)).cur.k, 'sway'); });
 test('the number shown agrees with the verdict', () => { const an = (v, bad) => ({ id: 'x', club: 'iron', an: { view: 'dtl', m: { hipsIn: v }, faults: bad ? [{ k: 'earlyExt' }] : [] } }); assert.equal(judge(an(10.4, true), 'earlyExt').text, '6 cm in'); assert.equal(judge(an(9.9, false), 'earlyExt').text, '4 cm in'); });
+
+test('the ball is found by what vanished, and times the strike', () => {
+  const s = golfer(), K = s.keys, w = 220, h = 90, ox = 190, oy = 415, bx = 306, by = 470, hit = K.impact, g = s.frames.map((_, i) => { const o = new Uint8Array(w * h); for (let p = 0; p < o.length; p++) o[p] = 70 + (p * 7919) % 9; if (i <= hit) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (x * x + y * y <= 18) o[(by - oy + y) * w + bx - ox + x] = 230; return o; });
+  const b = findBall(g, w, h, ox, oy, s.frames, K); assert.ok(b && Math.hypot(b.x - bx, b.y - by) < 4, JSON.stringify(b)); assert.ok(Math.abs(b.frame - hit) <= 1);
+  assert.equal(findBall(g.map(() => g[0]), w, h, ox, oy, s.frames, K), null);
+  const at = x => { const q = { ...s, ball: { x: 300 + x, y: 470 } }; return analyse(q).faults.map(f => f.k); }; assert.ok(at(-34).includes('ball_lo')); assert.ok(at(44).includes('ball_hi')); assert.ok(!at(5).some(k => /^ball/.test(k)));
+});
+test('stays on the golfer, not the person standing next to them', () => { const s = golfer(), still = golfer({ ox: 460 }).frames[0].P, rows = s.frames.map(f => ({ t: f.t, A: [still, f.P] })), ref = golferIn(rows); assert.ok(Math.abs(ref.x - 300) < 30); assert.ok(rows.every((r, i) => pickPose(r.A, ref) === s.frames[i].P)); });

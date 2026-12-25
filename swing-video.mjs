@@ -1,6 +1,6 @@
 // Turns a video file into a tracked swing: frames cut to the golfer, the skeleton on every frame, key positions, analysis.
 // Everything runs on the phone. No upload is needed for any of this.
-import { findSwing, slowFactor, samplePlan, cropBox, smooth, keyFrames, analyse, JOINTS } from './swing-engine.mjs';
+import { golferIn, pickPose, findBall, findSwing, slowFactor, samplePlan, cropBox, smooth, keyFrames, analyse, JOINTS } from './swing-engine.mjs';
 
 const here = p => new URL(p, document.baseURI).href;
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -29,7 +29,7 @@ async function make(mode, name, say) {
     vision = { m, fs: await m.FilesetResolver.forVisionTasks(here('mp').replace(/\/$/, '')) };
   }
   const bytes = await modelBytes(name, say); say('Starting the body tracker', 0.8);
-  const opt = d => ({ baseOptions: { modelAssetBuffer: bytes.slice(), delegate: d }, runningMode: mode, numPoses: 1, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+  const opt = d => ({ baseOptions: { modelAssetBuffer: bytes.slice(), delegate: d }, runningMode: mode, numPoses: mode === 'IMAGE' ? 2 : 1, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
   let pl = null, used = 'GPU';
   if (!/swiftshader|llvmpipe/i.test(gpuName())) try { pl = await limit(vision.m.PoseLandmarker.createFromOptions(vision.fs, opt('GPU')), 20000, 'GPU start timed out'); } catch (e) { console.warn('GPU tracker', e); }
   if (!pl) { used = 'CPU'; pl = await limit(vision.m.PoseLandmarker.createFromOptions(vision.fs, opt('CPU')), 45000, 'the tracker did not start'); }
@@ -41,7 +41,8 @@ export function getTracker(mode = 'IMAGE', name = 'full', say = () => {}) {
   if (!made[k]) { tracker.state = 'loading'; made[k] = make(mode, name, say).then(p => { tracker.state = 'ready'; return p; }, e => { tracker.state = 'failed'; tracker.detail = e && e.message || String(e); delete made[k]; throw e; }); }
   return made[k];
 }
-export const toPose = (r, w, h) => { const L = r.landmarks && r.landmarks[0]; return L ? L.map(p => ({ x: p.x * w, y: p.y * h, v: p.visibility ?? 1 })) : null; };
+export const toPoses = (r, w, h) => (r.landmarks || []).map(L => L.map(p => ({ x: p.x * w, y: p.y * h, v: p.visibility ?? 1 })));
+export const toPose = (r, w, h) => toPoses(r, w, h)[0] || null;
 
 /* ---------- reading the clip ---------- */
 export function openClip(blob) {
@@ -90,16 +91,20 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
     const look = async (times, a, b) => {
       let i = 0; for (const t of times) {
         stop(); await seek(v, t); sg.drawImage(v, 0, 0, sc.width, sc.height);
-        const P = toPose(pl.detect(sc), sc.width, sc.height); rows.push({ t, P }); i++;
+        const A = toPoses(pl.detect(sc), sc.width, sc.height), P = A[0] || null; rows.push({ t, A, P }); i++;
         on('Finding your swing', a + (b - a) * i / times.length, sc, P); if (i % 2 === 0) await wait(0);
       }
-      rows.sort((x, y) => x.t - y.t);
+      rows.sort((x, y) => x.t - y.t); ref = golferIn(rows); if (ref) for (const r of rows) r.P = pickPose(r.A, ref); // stay on the golfer when someone else is in the picture
     };
+    let ref = null;
     const n = Math.round(Math.max(14, Math.min(100, D * 9))), grid = Array.from({ length: n }, (_, i) => D * (i + 0.5) / n);
     await look(grid, 0.12, 0.5);
     let key = findSwing(rows);
-    if (!key && D > 9) { await look(grid.flatMap(t => [t + D / n / 3, t + 2 * D / n / 3]).filter(t => t < D), 0.5, 0.6); key = findSwing(rows); }
+    const gap = D / n, thirds = ts => ts.flatMap(t => [t + gap / 3, t + 2 * gap / 3]).filter(t => t < D);
+    if (!key) { await look(thirds(grid), 0.5, 0.58); key = findSwing(rows); } // a real speed downswing can fall between two looks
+    else if (slowFactor(key) === 1) { await look(thirds(grid.filter(t => t > key.top - 0.45 && t < key.impact + 0.35)), 0.5, 0.58); key = findSwing(rows) || key; }
     const seenN = rows.filter(r => r.P).length;
+    if (!key && rows.filter(r => r.A.length > 1).length > rows.length * 0.25) throw new Error('Someone is standing right behind the golfer and I keep mixing them up. Use a clip with nobody close behind.');
     if (!key) throw new Error(seenN < rows.length * 0.3 ? 'I could not see you clearly. Get your whole body in the picture, in good light, and film again.' : 'I could not find a full swing in that clip. It needs to start before you take the club back and end after your finish.');
     key.first = 0; key.last = D - 0.02;
 
@@ -107,19 +112,33 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
     const slow = slowFactor(key), box = cropBox(rows, key, sc.width, sc.height), times = samplePlan(key, slow);
     const src = { x: box.x / k, y: box.y / k, w: box.w / k, h: box.h / k }, area = 262144, ar = src.w / src.h;
     const ch = Math.round(Math.min(src.h * 1.25, Math.sqrt(area / ar))), cw = Math.round(ch * ar);
+    const q0 = cw / box.w, mine = ref && { x: (ref.x - box.x) * q0, y: (ref.y - box.y) * q0, torso: ref.torso * q0 };
     const sheets = [], frames = [], cell = canvas(cw, ch), cg = cell.getContext('2d', { willReadFrequently: true });
     for (let i = 0; i < times.length; i++) {
       stop(); await seek(v, times[i]); cg.drawImage(v, src.x, src.y, src.w, src.h, 0, 0, cw, ch);
       const s = Math.floor(i / PER), q = i % PER; if (!sheets[s]) sheets[s] = canvas(cw * COLS, ch * Math.ceil(Math.min(PER, times.length - s * PER) / COLS));
       sheets[s].getContext('2d').drawImage(cell, (q % COLS) * cw, Math.floor(q / COLS) * ch);
-      const P = toPose(pl.detect(cell), cw, ch); frames.push({ t: times[i], P });
+      const A = toPoses(pl.detect(cell), cw, ch), P = mine ? pickPose(A, mine) : A[0] || null; frames.push({ t: times[i], P });
       on('Tracking your body', 0.6 + 0.36 * (i + 1) / times.length, cell, P); await wait(0);
     }
     const fr = smooth(frames), keys = keyFrames(fr, key); if (!keys) throw new Error('I lost sight of you during the swing. Try a brighter spot with your whole body in the picture.');
-    const sw = { view, club, slow, w: cw, h: ch, frames: fr, keys, sheets, tracked: true }; sw.an = analyse(sw);
+    const sw = { view, club, slow, w: cw, h: ch, frames: fr, keys, sheets, tracked: true }; readBall(sw); sw.an = analyse(sw);
     if (!sw.an) throw new Error('I could not see your hands and hips well enough to measure that swing. Film from face on or down the line, whole body in the picture.');
     sw.view = sw.an.view; on('Done', 1); return sw;
   } finally { if (v) closeClip(v); }
+}
+// Find the ball on the ground by the feet. It gives the exact strike frame and the ball position.
+function readBall(sw) {
+  try {
+    const P = sw.frames[sw.keys.address].P, sh = [11, 12].map(i => P[i]), hp = [23, 24].map(i => P[i]), an = [27, 28].map(i => P[i]);
+    const T = Math.hypot((sh[0].x + sh[1].x - hp[0].x - hp[1].x) / 2, (sh[0].y + sh[1].y - hp[0].y - hp[1].y) / 2), ay = Math.max(an[0].y, an[1].y);
+    const dtl = Math.abs(sh[0].x - sh[1].x) / T < 0.38, x0 = Math.max(0, Math.floor(Math.min(an[0].x, an[1].x) - T * (dtl ? 1.6 : 0.35))), x1 = Math.min(sw.w, Math.ceil(Math.max(an[0].x, an[1].x) + T * (dtl ? 1.6 : 0.35)));
+    const y0 = Math.max(0, Math.floor(ay - T * 0.1)), y1 = Math.min(sw.h, Math.ceil(ay + T)), w = x1 - x0, h = y1 - y0; if (w < 20 || h < 12) return;
+    const one = canvas(w, h), g = one.getContext('2d', { willReadFrequently: true });
+    const grey = sw.frames.map((_, i) => { const q = i % PER; g.drawImage(sw.sheets[Math.floor(i / PER)], (q % COLS) * sw.w + x0, Math.floor(q / COLS) * sw.h + y0, w, h, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h); for (let p = 0; p < o.length; p++) o[p] = (d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]) / 3; return o; });
+    const b = findBall(grey, w, h, x0, y0, sw.frames, sw.keys); if (!b) return;
+    const k = sw.keys; sw.ball = { x: b.x, y: b.y }; k.impact = b.frame; if (k.delivery >= k.impact) k.delivery = Math.round((k.top + k.impact) / 2); k.finish = Math.max(k.finish, k.impact + 1);
+  } catch (e) { console.warn('ball', e); }
 }
 // The tracker will not run on this device: still give a replay and let Claude coach from the pictures.
 async function plainFrames(v, { club, view, on, why }) {

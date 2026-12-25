@@ -1,3 +1,11 @@
+# 25 December 2026, face on first (Claude, at Rowan's request)
+- Rowan usually only has room to film face on, so that angle now carries the whole app and it never asks for the other one. Each camera angle keeps its own current problem, so filming only one never gets stuck.
+- Tested on 13 real face-on clips (11 tour swings, 2 amateurs) with the real tracker. Before: one was not found, one was badly mistimed, the strike was often early, and nearly every tour stance was called too wide. After: all 13 found, and the strike frame checks out by eye. A 14th, with a caddie right behind the player, still fails and now says why.
+- The ball is found by what vanished from the ground between the backswing and the finish. It times the strike and gives ball position.
+- New face-on problems: ball too far back or forward, leaning at the target at the top, chest over the ball at the strike, chicken wing, lead leg stays bent. Dropped "lead arm folds at the top": the tracker cannot see it (tour players measured 46 to 136 degrees).
+- Face-on limits were reset to sit just outside those 11 tour swings. They were tuned on the same clips, so they still need Rowan's own swings.
+- With two people in the picture it follows the one who swings.
+
 # 25 December 2026, find it, drill it, prove it is fixed (Claude, at Rowan's request)
 - The coach now works on one problem at a time. The first swing picks it (Claude's choice when it matches something measured, otherwise the biggest measured fault), and it stays the problem across swings, days and devices until video shows it is gone.
 - Each problem has a drill screen: gear, three steps, the feel, three sets to tap off, a link to search for a video of the drill, then the check swing with the camera angle that can show that problem. Swing faults have a second drill that comes out after five misses without getting closer.
