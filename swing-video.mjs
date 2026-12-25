@@ -1,6 +1,6 @@
 // Turns a video file into a tracked swing: frames cut to the golfer, the skeleton on every frame, key positions, analysis.
 // Everything runs on the phone. No upload is needed for any of this.
-import { golferIn, pickPose, findBall, findSwing, slowFactor, samplePlan, cropBox, smooth, keyFrames, analyse, JOINTS } from './swing-engine.mjs';
+import { golferIn, pickPose, findBall, findSwing, slowFactor, samplePlan, cropBox, smooth, keyFrames, analyse, features, JOINTS } from './swing-engine.mjs';
 
 const here = p => new URL(p, document.baseURI).href;
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -75,6 +75,7 @@ export async function seek(v, t) {
 }
 
 const COLS = 8, PER = 32;
+const MIXED = 'Someone is standing right behind the golfer and I keep mixing them up. Use a clip with nobody close behind.';
 // on(message, progress 0..1, canvas or null, pose): called often enough to animate.
 export async function readSwing(blob, { view = null, club = 'iron', on = () => {}, alive = () => true } = {}) {
   const stop = () => { if (!alive()) { const e = new Error('stopped'); e.stopped = true; throw e; } };
@@ -104,7 +105,8 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
     if (!key) { await look(thirds(grid), 0.5, 0.58); key = findSwing(rows); } // a real speed downswing can fall between two looks
     else if (slowFactor(key) === 1) { await look(thirds(grid.filter(t => t > key.top - 0.45 && t < key.impact + 0.35)), 0.5, 0.58); key = findSwing(rows) || key; }
     const seenN = rows.filter(r => r.P).length;
-    if (!key && rows.filter(r => r.A.length > 1).length > rows.length * 0.25) throw new Error('Someone is standing right behind the golfer and I keep mixing them up. Use a clip with nobody close behind.');
+    const crowd = () => rows.filter(r => r.A.length > 1).length > rows.length * 0.25;
+    if (!key && crowd()) throw new Error(MIXED);
     if (!key) throw new Error(seenN < rows.length * 0.3 ? 'I could not see you clearly. Get your whole body in the picture, in good light, and film again.' : 'I could not find a full swing in that clip. It needs to start before you take the club back and end after your finish.');
     key.first = 0; key.last = D - 0.02;
 
@@ -122,6 +124,8 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
       on('Tracking your body', 0.6 + 0.36 * (i + 1) / times.length, cell, P); await wait(0);
     }
     const fr = smooth(frames), keys = keyFrames(fr, key); if (!keys) throw new Error('I lost sight of you during the swing. Try a brighter spot with your whole body in the picture.');
+    const hgt = i => { const f = features(fr[i].P, true); return f && f.hands ? (f.hp.y - f.hands.y) / f.torso : NaN; };
+    if (hgt(keys.top) - hgt(keys.address) < 0.75) throw new Error(crowd() ? MIXED : 'I lost track of your hands on the way back. Film again in good light, whole body in the picture.'); // even a half shot lifts the hands further than this
     const sw = { view, club, slow, w: cw, h: ch, frames: fr, keys, sheets, tracked: true }; readBall(sw); sw.an = analyse(sw);
     if (!sw.an) throw new Error('I could not see your hands and hips well enough to measure that swing. Film from face on or down the line, whole body in the picture.');
     sw.view = sw.an.view; on('Done', 1); return sw;
