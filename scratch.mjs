@@ -56,7 +56,7 @@ export function gap(sessions, plays = []) {
   let a = last(r => num(r.gir) != null); if (a.length) add('gir', 100 * sum(a, r => num(r.gir)) / sum(a, holesOf), a.length);
   a = last(r => num(r.gir) != null && num(r.ud) != null); const missed = sum(a, r => holesOf(r) - num(r.gir)); if (missed) add('ud', 100 * sum(a, r => num(r.ud)) / missed, a.length);
   for (const k of ['tp', 'dbl']) { a = last(r => num(r[k]) != null); if (a.length) add(k, 18 * sum(a, r => num(r[k])) / sum(a, holesOf), a.length); }
-  const sims = [...byDate.flatMap(s => ['nine', 'base-app'].map(g => s.games && s.games[g] && s.games[g].prox).filter(p => p && p.length).map(p => ({ at: Date.parse(s.date) || 0, p }))), ...plays.filter(p => p.g === 'nine' && over(p)).map(p => ({ at: p.at, p: p.shots }))].sort((x, y) => y.at - x.at).slice(0, KEEP);
+  const sims = [...byDate.flatMap(s => [['nine', 9], ['base-app', 14]].map(([g, n]) => { const p = s.games && s.games[g] && s.games[g].prox; return p && p.filter(Number.isFinite).length >= n ? p : null; }).filter(Boolean).map(p => ({ at: Date.parse(s.date) || 0, p }))), ...plays.filter(p => p.g === 'nine' && over(p)).map(p => ({ at: p.at, p: p.shots }))].sort((x, y) => y.at - x.at).slice(0, KEEP);
   const all = sims.flatMap(s => s.p).filter(Number.isFinite); if (all.length) add('prox', all.reduce((x, y) => x + y, 0) / all.length, sims.length);
   return out.sort((x, y) => x.raw - y.raw);
 }

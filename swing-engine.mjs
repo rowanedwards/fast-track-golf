@@ -192,7 +192,7 @@ export function findBall(g, w, h, ox, oy, frames, keys) {
 // Words a ten year old knows. 'lead' and 'trail' are swapped for left and right on screen, see sided() in swing-plan.mjs.
 export const FAULT_NAMES = {
   stance_lo: 'Feet too close together', stance_hi: 'Feet too wide apart', spine_lo: 'Standing too tall', spine_hi: 'Bending over too much', knee_lo: 'Knees too bent', knee_hi: 'Legs too straight',
-  headBack: 'Head moves back', sway: 'Hips slide sideways', hangBack: 'Weight stays on your trail foot', headFwd: 'Head goes past the ball', lift: 'Standing up as you hit', dip: 'Head drops down',
+  headBack: 'Head moves back', sway: 'Hips slide sideways', hangBack: 'Weight stays on your trail foot', headFwd: 'Head slides forward', lift: 'Standing up as you hit', dip: 'Head drops down',
   ball_lo: 'Ball too near your trail foot', ball_hi: 'Ball too near your lead foot', reverse: 'Leaning the wrong way', level: 'Chest too far over the ball', wing: 'Lead arm bends too soon', brace: 'Lead leg stays bent',
   standUp: 'Body lifts up', earlyExt: 'Hips push at the ball', tempoFast: 'Rushing it', tempoSlow: 'Slow back, then a rush', finish: 'Losing your balance'
 };

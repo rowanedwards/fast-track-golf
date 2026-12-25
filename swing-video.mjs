@@ -64,15 +64,17 @@ export function openClip(blob) {
   });
 }
 export function closeClip(v) { try { const u = v.src; v.onerror = null; v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(u); } catch {} }
+// true once the picture for time t is really there, false when the phone could not get it in time.
 export async function seek(v, t) {
   t = Math.max(0, Math.min(v.duration - 0.001, t));
-  if (Math.abs(v.currentTime - t) < 0.0005 && v.readyState >= 2) return;
-  await new Promise(r => {
-    let done = false; const fin = () => { if (done) return; done = true; clearTimeout(to); v.removeEventListener('seeked', got); r(); };
-    const got = () => { if (v.readyState >= 2) requestAnimationFrame(fin); else setTimeout(fin, 60); }, to = setTimeout(fin, 2500);
+  if (Math.abs(v.currentTime - t) < 0.0005 && v.readyState >= 2) return true;
+  return new Promise(r => {
+    let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(to); v.removeEventListener('seeked', got); r(ok); };
+    const got = () => { if (done) return; if (v.readyState >= 2) requestAnimationFrame(() => fin(true)); else setTimeout(got, 30); }, to = setTimeout(() => fin(false), 2500);
     v.addEventListener('seeked', got); v.currentTime = t;
   });
 }
+const sure = async (v, t) => await seek(v, t) || await seek(v, t); // a slow phone gets a second go; after that the moment is left out, never guessed
 
 const COLS = 8, PER = 32;
 const MIXED = 'Someone is standing right behind the golfer and I keep mixing them up. Use a clip with nobody close behind.';
@@ -91,8 +93,8 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
     const k = Math.min(1, 512 / Math.max(W, H)), sc = canvas(W * k, H * k), sg = sc.getContext('2d', { willReadFrequently: true }), rows = [];
     const look = async (times, a, b) => {
       let i = 0; for (const t of times) {
-        stop(); await seek(v, t); sg.drawImage(v, 0, 0, sc.width, sc.height);
-        const A = toPoses(pl.detect(sc), sc.width, sc.height), P = A[0] || null; rows.push({ t, A, P }); i++;
+        i++; stop(); if (!await sure(v, t)) continue; sg.drawImage(v, 0, 0, sc.width, sc.height);
+        const A = toPoses(pl.detect(sc), sc.width, sc.height), P = A[0] || null; rows.push({ t, A, P });
         on('Finding your swing', a + (b - a) * i / times.length, sc, P); if (i % 2 === 0) await wait(0);
       }
       rows.sort((x, y) => x.t - y.t); ref = golferIn(rows); if (ref) for (const r of rows) r.P = pickPose(r.A, ref); // stay on the golfer when someone else is in the picture
@@ -116,9 +118,11 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
     const ch = Math.round(Math.min(src.h * 1.25, Math.sqrt(area / ar))), cw = Math.round(ch * ar);
     const q0 = cw / box.w, mine = ref && { x: (ref.x - box.x) * q0, y: (ref.y - box.y) * q0, torso: ref.torso * q0 };
     const sheets = [], frames = [], cell = canvas(cw, ch), cg = cell.getContext('2d', { willReadFrequently: true });
+    let lost = 0;
     for (let i = 0; i < times.length; i++) {
-      stop(); await seek(v, times[i]); cg.drawImage(v, src.x, src.y, src.w, src.h, 0, 0, cw, ch);
-      const s = Math.floor(i / PER), q = i % PER; if (!sheets[s]) sheets[s] = canvas(cw * COLS, ch * Math.ceil(Math.min(PER, times.length - s * PER) / COLS));
+      stop(); if (!await sure(v, times[i])) { if (++lost > times.length * 0.15) throw new Error('This phone could not keep up with that video. Close your other apps and try again.'); continue; }
+      cg.drawImage(v, src.x, src.y, src.w, src.h, 0, 0, cw, ch);
+      const m = frames.length, s = Math.floor(m / PER), q = m % PER; if (!sheets[s]) sheets[s] = canvas(cw * COLS, ch * Math.ceil(Math.min(PER, times.length - s * PER) / COLS));
       sheets[s].getContext('2d').drawImage(cell, (q % COLS) * cw, Math.floor(q / COLS) * ch);
       const A = toPoses(pl.detect(cell), cw, ch), P = mine ? pickPose(A, mine) : A[0] || null; frames.push({ t: times[i], P });
       on('Tracking your body', 0.6 + 0.36 * (i + 1) / times.length, cell, P); await wait(0);

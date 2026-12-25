@@ -1,3 +1,12 @@
+# 25 December 2026, fixes from the Codex and Grok review (Claude, at Rowan's request)
+- Fixed problems no longer come back after clean swings. A problem both camera angles can show follows the angle being filmed. Choosing a different problem changes the card and the replay too.
+- Saving: a swing is stored in one go, or he is told. Changes and deletes made without signal are kept (`dirty`, `gone`) and sent on reconnect or next open. Records are updated in place by `receive`. Fix taps and games compare contents, not counts, and listen for the other device.
+- A failed pro clip stays that pro's clip on retry. Cancel while saving saves nothing. A late Claude answer cannot revive a deleted swing. Hands-free stops the camera if he leaves while it starts.
+- A frame the phone could not fetch in time is left out, never measured. The gap to scratch only counts finished sim tests.
+- Drills: rolled towel instead of a golf ball under the foot, club-to-wall finish drill removed, own drill for bending over too far.
+- The head counts half when a body fault shows in the same swing. Coaching opinion, not a study. It changed nothing on the 14 test clips.
+- Not done: hiding Film until the drill is ticked, and the other `LEADS_TO` changes Grok suggested (opinion, no clips to test them on).
+
 # 25 December 2026, fixes from the first review (Claude, at Rowan's request)
 - A clip chosen while the screen redrew was silently lost. The file pickers now live outside the redrawn screen.
 - Two devices: each swing carries `updated`, the newer copy wins, and an unsent local change is sent again.

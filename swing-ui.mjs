@@ -38,17 +38,32 @@ const clean = o => JSON.parse(JSON.stringify(o));
 function record(sw, more) {
   return clean({ id: uid(), at: Date.now(), view: sw.view, club: sw.club, slow: sw.slow, w: sw.w, h: sw.h, tracked: sw.tracked, ball: sw.ball || null, keys: sw.keys, an: sw.an, times: sw.frames.map(f => Math.round(f.t * 1000) / 1000), poses: sw.tracked ? E.packPoses(sw.frames, sw.w, sw.h) : '', ...more });
 }
-async function keepSwing(sw, more) {
-  const rec = record(sw, more); list.set(rec.id, rec); loaded.set(rec.id, sw); trimLoaded(rec.id);
-  const blobs = []; for (const s of sw.sheets) blobs.push(await V.blobOf(s, 0.8));
+// One save for the whole swing, so it is either all there or not there at all.
+async function store(rec, all) { try { const d = await idb(); await new Promise((y, n) => { const t = d.transaction(['rec', 'img'], 'readwrite'); all.forEach((b, i) => t.objectStore('img').put(b, rec.id + '/' + (i < rec.count ? i : 'th'))); t.objectStore('rec').put(rec); t.oncomplete = y; t.onerror = t.onabort = () => n(t.error); }); return true; } catch (e) { console.warn('device storage', e); return false; } }
+async function keepSwing(sw, more, wanted = () => true) {
+  const rec = record(sw, more), blobs = []; for (const s of sw.sheets) blobs.push(await V.blobOf(s, 0.8));
   const th = await V.blobOf(V.stillOf(sw, sw.keys[sw.tracked ? 'top' : 'address'], 0.55), 0.75);
-  rec.count = blobs.length; thumbs.set(rec.id, URL.createObjectURL(th));
-  const all = [...blobs, th]; for (let i = 0; i < all.length; i++) await local('img', 'readwrite', s => s.put(all[i], rec.id + '/' + (i < blobs.length ? i : 'th')));
-  await local('rec', 'readwrite', s => s.put(rec)); push(rec, blobs, th); return rec;
+  if (!wanted()) return null; // cancelled while it was being saved
+  rec.count = blobs.length; const kept = await store(rec, [...blobs, th]);
+  if (!wanted()) { erase(rec); return null; }
+  list.set(rec.id, rec); loaded.set(rec.id, sw); trimLoaded(rec.id); thumbs.set(rec.id, URL.createObjectURL(th));
+  const up = push(rec, blobs, th);
+  if (!kept) Promise.resolve(up).then(() => { if (!rec.synced) host.toast('Your phone is too full to keep this swing. Free up some space, then add it again.'); });
+  return rec;
 }
-async function touch(rec, at = Date.now()) { rec.updated = at; await local('rec', 'readwrite', s => s.put(rec)); if (db && rec.synced) queue(rec.id, () => db.collection(rec.col).doc(rec.id).set(cloud(rec))); }
-const cloud = r => { const c = clean(r); delete c.synced; delete c.id; delete c.col; return c; };
+const cloud = r => { const c = clean(r); for (const k of ['synced', 'dirty', 'id', 'col']) delete c[k]; return c; };
 const lanes = new Map(); function queue(id, fn) { const p = (lanes.get(id) || Promise.resolve()).then(fn).catch(e => console.warn('cloud save', e)); lanes.set(id, p); return p; }
+// A change is marked dirty here first and stays dirty until the database has it, so one made without signal goes up later.
+async function touch(rec) { if (!list.has(rec.id)) return; rec.updated = Date.now(); rec.dirty = true; await local('rec', 'readwrite', s => s.put(rec)); if (rec.synced) send(rec); }
+function send(rec) {
+  if (!db || !rec.synced) return;
+  return queue(rec.id, async () => {
+    if (!rec.dirty || !list.has(rec.id)) return; const d = db.collection(rec.col).doc(rec.id), s = await d.get(), rev = rec.updated;
+    if (!s.exists || (s.data().updated || 0) > rev) return; // deleted or changed since on another device: that one wins
+    await d.set(cloud(rec)); if (rec.updated !== rev) return; // changed again meanwhile: the next one in the queue sends it
+    rec.dirty = false; await local('rec', 'readwrite', q => q.put(rec));
+  });
+}
 function push(rec, blobs, th) {
   if (!db || !assets || rec.synced) return;
   return queue(rec.id, async () => {
@@ -56,13 +71,26 @@ function push(rec, blobs, th) {
     blobs = blobs || await Promise.all(Array.from({ length: rec.count }, (_, i) => local('img', 'readonly', s => s.get(rec.id + '/' + i)))); th = th || await local('img', 'readonly', s => s.get(rec.id + '/th'));
     if (!blobs.every(Boolean) || !th) return;
     const ids = []; for (const b of [...blobs, th]) ids.push((await assets.upload(b)).id);
-    rec.thumb = ids.pop(); rec.sheets = ids; await db.collection(rec.col).doc(rec.id).set(cloud(rec)); rec.synced = true; await local('rec', 'readwrite', s => s.put(rec));
+    rec.thumb = ids.pop(); rec.sheets = ids; const rev = rec.updated; await db.collection(rec.col).doc(rec.id).set(cloud(rec)); rec.synced = true;
+    if (rec.updated === rev) rec.dirty = false; else send(rec); // changed while it was going up
+    if (list.has(rec.id)) await local('rec', 'readwrite', s => s.put(rec));
   });
 }
+const retry = () => { for (const r of list.values()) if (!r.synced) push(r); else if (r.dirty) send(r); if (db) { for (const x of undeleted.values()) unsend(x); syncActs(); syncPlays(); } };
+async function erase(rec) { await local('rec', 'readwrite', s => s.delete(rec.id)); for (const k of [...Array(rec.count || 2).keys(), 'th']) await local('img', 'readwrite', s => s.delete(rec.id + '/' + k)); }
+const undeleted = new Map(); // deleted here, not yet in the database
+const unsend = rec => { undeleted.set(rec.id, rec); return queue(rec.id, async () => { if (!undeleted.has(rec.id)) return; await db.collection(rec.col).doc(rec.id).delete(); undeleted.delete(rec.id); for (const a of [...(rec.sheets || []), rec.thumb]) if (a) await assets?.delete(a).catch(() => {}); }); };
 async function drop(rec) {
   list.delete(rec.id); loaded.delete(rec.id); gone.add(rec.id); LS.set('ftg-coach-gone', [...gone].slice(-300));
-  await local('rec', 'readwrite', s => s.delete(rec.id)); for (const k of [...Array(rec.count || 2).keys(), 'th']) await local('img', 'readwrite', s => s.delete(rec.id + '/' + k));
-  if (db) queue(rec.id, async () => { await db.collection(rec.col).doc(rec.id).delete(); for (const a of [...(rec.sheets || []), rec.thumb]) if (a) await assets?.delete(a).catch(() => {}); });
+  if (db) unsend(rec); await erase(rec);
+}
+// A record from the database. The newer one wins, and it is changed in place because the screen may be holding it.
+function receive(id, col, data) {
+  const old = list.get(id), theirs = data.updated || 0;
+  if (!old) { const r = { ...data, id, col, synced: true }; list.set(id, r); return; }
+  if (theirs > (old.updated || 0)) { const cut = JSON.stringify(old.keys) !== JSON.stringify(data.keys) || old.view !== data.view; for (const k of Object.keys(old)) if (!(k in data)) delete old[k]; Object.assign(old, data, { id, col, synced: true }); if (cut) loaded.delete(id); local('rec', 'readwrite', q => q.put(old)); }
+  else if (!old.synced) { Object.assign(old, { synced: true, sheets: data.sheets, thumb: data.thumb }); local('rec', 'readwrite', q => q.put(old)); }
+  if (old.dirty) send(old);
 }
 const thumbs = new Map();
 async function thumbOf(rec) { if (thumbs.has(rec.id)) return thumbs.get(rec.id); const b = await local('img', 'readonly', s => s.get(rec.id + '/th')); const u = b ? URL.createObjectURL(b) : rec.thumb ? '/_blob/' + encodeURIComponent(rec.thumb) : ''; if (u) thumbs.set(rec.id, u); return u; }
@@ -73,6 +101,7 @@ async function load(rec) {
   for (let i = 0; i < (rec.count || 0); i++) {
     const b = await local('img', 'readonly', s => s.get(rec.id + '/' + i)), im = new Image(), src = b ? URL.createObjectURL(b) : rec.sheets?.[i] ? '/_blob/' + encodeURIComponent(rec.sheets[i]) : '';
     if (!src) throw new Error('The pictures for this swing are on another device.'); im.src = src; await im.decode(); sheets.push(im);
+    if (!b) fetch(src).then(r => r.ok ? r.blob() : null).then(x => x && list.has(rec.id) && local('img', 'readwrite', s => s.put(x, rec.id + '/' + i))).catch(() => {}); // keep a copy for when there is no signal
   }
   const P = rec.poses ? E.unpackPoses(rec.poses, rec.w, rec.h) : [], sw = { view: rec.view, club: rec.club, slow: rec.slow, w: rec.w, h: rec.h, tracked: rec.tracked, ball: rec.ball || null, keys: rec.keys, an: rec.an, sheets, frames: rec.times.map((t, i) => ({ t, P: P[i] || null })) };
   loaded.set(rec.id, sw); trimLoaded(rec.id); return sw;
@@ -86,18 +115,20 @@ const proNames = () => [...new Set([...(mine().some(r => r.best) ? [BEST] : []),
 let acts = LS.get('ftg-fix-acts', []); // what he tapped: another problem, skip, drill done
 const plan = () => F.build(mine(), acts);
 const joinActs = more => { const m = new Map([...acts, ...(Array.isArray(more) ? more : [])].filter(a => a && a.at && a.k).map(a => [a.at + a.type + a.k, a])); acts = [...m.values()].sort((a, b) => a.at - b.at).slice(-500); LS.set('ftg-fix-acts', acts); };
-const syncActs = write => db && queue('fix-acts', async () => { const d = db.doc('golf/fix'), s = await d.get(), n = s.exists ? (s.data().acts || []).length : 0; if (s.exists) joinActs(s.data().acts); if (write || acts.length > n) await d.set({ acts: clean(acts) }); });
-function act(type, k, id) { joinActs([{ at: Date.now(), type, k, ...(id ? { id } : {}) }]); syncActs(true); planPriority(); }
+const news = (ours, theirs) => { const T = new Set(theirs.map(x => x.at + (x.type || '') + (x.k || x.g))); return ours.some(x => !T.has(x.at + (x.type || '') + (x.k || x.g))); };
+const syncActs = () => db && queue('fix-acts', async () => { const d = db.doc('golf/fix'), s = await d.get(), had = s.exists ? s.data().acts || [] : []; joinActs(had); if (news(acts, had)) await d.set({ acts: clean(acts) }); });
+function act(type, k, id) { joinActs([{ at: Date.now(), type, k, ...(id ? { id } : {}) }]); syncActs(); planPriority(); }
 const drillLine = c => { const d = F.drillFor(c); return d.name + ': ' + d.steps.join(' '); };
 const asPriority = c => ({ k: c.k, fault: words2(E.FAULT_NAMES[c.k]), drill: words2(drillLine(c)), outside: words2(E.FAULTS[c.k].cue), body: '' });
 // Keep the Plan tab on the same problem, unless its priority came from him or from his ball data.
-function planPriority() { const c = plan().cur, p = host.profile().priority; if (!c || !host.ready() || p?.fault && !p.k) return; const n = asPriority(c); if (p?.k !== n.k || p.drill !== n.drill) host.setPriority(n).catch(e => console.warn('priority', e)); }
+function planPriority() { const pl = plan(), c = pl.cur, p = host.profile().priority; if (!host.ready() || p?.fault && !p.k) return;
+  if (!c) { if (p?.k && pl.done.some(d => d.k === p.k)) host.setPriority({}).catch(e => console.warn('priority', e)); return; } const n = asPriority(c); if (p?.k !== n.k || p.drill !== n.drill) host.setPriority(n).catch(e => console.warn('priority', e)); }
 
 /* ---------- practice games and the gap to scratch (scratch.mjs) ---------- */
 let plays = LS.get('ftg-plays', []); // finished games, kept in golf/games
 const open = LS.get('ftg-play', {}); let play = null; // unfinished games by name, and the one on screen
 const joinPlays = more => { const m = new Map([...plays, ...(Array.isArray(more) ? more : [])].filter(p => p && p.at && G.GAMES[p.g] && Array.isArray(p.shots)).map(p => [p.at + p.g, p])); plays = [...m.values()].sort((a, b) => a.at - b.at).slice(-400); LS.set('ftg-plays', plays); };
-const syncPlays = () => db && queue('plays', async () => { const d = db.doc('golf/games'), s = await d.get(), had = s.exists ? s.data().plays || [] : []; joinPlays(had); if (plays.length > had.length) await d.set({ plays: clean(plays) }); });
+const syncPlays = () => db && queue('plays', async () => { const d = db.doc('golf/games'), s = await d.get(), had = s.exists ? s.data().plays || [] : []; joinPlays(had); if (news(plays, had)) await d.set({ plays: clean(plays) }); });
 const setPlay = (g, p) => { play = p; if (p) open[g] = p; else delete open[g]; LS.set('ftg-play', open); };
 
 const spotOf = (p, keys) => p.i > 0 ? p.i : keys[p.phase]; // the frame a point is about
@@ -181,7 +212,8 @@ const player = new Player();
 
 /* ---------- screens ---------- */
 const ui = { screen: 'home', id: null, proId: null, proName: null, mode: 'side', points: [], me: null, sel: null, busy: null };
-const show = (screen, more = {}) => { if (screen !== 'live') stopLive(); Object.assign(ui, { screen }, more); player.playing = false; document.body.classList.toggle('watching', !Object.values(SCREENS).includes(screen)); render(); scrollTo(0, 0); };
+let opening = 0; // goes up whenever the screen changes, so a slow replay never opens over something newer
+const show = (screen, more = {}) => { if (screen !== 'live') stopLive(); opening++; Object.assign(ui, { screen }, more); player.playing = false; document.body.classList.toggle('watching', !Object.values(SCREENS).includes(screen)); render(); scrollTo(0, 0); };
 const pill = (r) => esc((r.club ? CLUBS[r.club] + ' · ' : '') + (r.view ? VIEWN[r.view] : 'No tracking'));
 const when = t => { const d = new Date(t), n = new Date(), same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
 // The file inputs live outside #studio and are never redrawn. The camera stays open for a while, and if the screen refreshed
@@ -197,7 +229,7 @@ const PHONE = '<svg class="where" viewBox="0 0 260 96" role="img" aria-label="St
 function homeHTML() {
   const S = mine(), pl = plan(), c = pl.cur, ready = !c || drillState(c).n >= F.drillFor(c).sets.length;
   return `<div class="home"><div>${c ? problemHTML(c, ready) : ''}<div class="shoot ${ready ? '' : 'later'}">
-   <h2>${c ? ready ? 'Now film a swing' : 'Then film a swing' : 'Film your swing'}</h2>${S.length ? '' : PHONE}
+   <h2>${c ? ready ? 'Now film a swing' : 'Then film a swing' : 'Film your swing'}</h2>${S.length ? '' : PHONE + '<p>About four big steps away.</p>'}
    ${c && c.view === 'face' ? '' : `<p>${c ? ANGLE.dtl : ANGLE.face}</p>`}
    <div class="seg" role="group" aria-label="Club">${Object.entries(CLUBS).map(([k, l]) => `<button data-c="club" data-v="${k}" aria-pressed="${cfg.club === k}">${l}</button>`).join('')}</div>
    ${fileBtn('c-film', ICON.film + 'Film', 'huge wide')}${fileBtn('c-up', 'Use a video from my phone', 'free')}<p>Slo-mo works best. Film it in your Camera app, then use the button above.</p><p id="c-live" role="status" hidden></p>
@@ -252,7 +284,7 @@ function scratchHTML() {
   <div class="sheet"><h2>Your gap to scratch</h2><p>${S ? `Furthest away: <b>${esc(S.name[0].toLowerCase() + S.name.slice(1))}</b>. You: ${esc(S.say(w.v))}. Scratch: ${esc(S.say(S.scratch))}.` : g.length ? 'Everything measured so far is at scratch level.' : 'Tell me about a round and I will show you what to work on.'}</p>${S && S.video ? videoLink(S.video, 'Cut out doubles: course strategy') : ''}<button class="full" data-c="gap">${g.length ? 'See it all or add a round' : 'Add a round'}</button></div>`;
 }
 const workOn = S => S.game ? `<button class="pri" data-c="game" data-g="${S.game}">Play ${esc(G.GAMES[S.game].name)}</button>` : videoLink(S.video, 'Cut out doubles: course strategy');
-const RF = [['par', 'Par (36 or 72)'], ['gir', 'Greens hit'], ['ud', 'Up and downs'], ['tp', 'Three-putts'], ['dbl', 'Doubles or worse']];
+const RF = [['par', 'Par (36 or 72)'], ['gir', 'Greens hit (how many)'], ['ud', 'Up and downs'], ['tp', 'Three-putts'], ['dbl', 'Doubles or worse']];
 function gapHTML() {
   const g = G.gap(host.sessions(), plays);
   return `<div class="drill"><div class="sheet"><button class="sm" data-c="home">Back</button><h2>Your gap to scratch</h2>
@@ -278,7 +310,7 @@ function workHTML() {
   <div class="side"><div class="sheet"><h2 id="c-msg" role="status">Opening your video</h2><div class="prog" role="progressbar" aria-label="Progress"><i id="c-bar"></i></div><p class="mute">${ui.busy?.pro ? 'Tracking ' + esc(ui.busy.pro) + ', so you can put your swing beside theirs.' : 'The video stays on this phone while I track it.'} Keep this screen open.</p></div></div></div>`;
 }
 function failHTML() {
-  return `<div class="sheet"><h2>That one did not work</h2><p>${esc(ui.err)}</p><div class="btns">${fileBtn('c-up', 'Try another video', 'btn pri')}<button data-c="home">Back</button></div></div>`;
+  return `<div class="sheet"><h2>That one did not work</h2><p>${esc(ui.err)}</p><p id="c-perr" role="alert" class="warn"></p><div class="btns">${ui.failPro ? fileBtn('c-pro', 'Try another video of ' + esc(ui.failPro), 'btn pri') : fileBtn('c-up', 'Try another video', 'btn pri')}<button data-c="home">Back</button></div></div>`;
 }
 const SHORT = { address: 'Start', takeaway: 'Back', top: 'Top', delivery: 'Down', impact: 'Hit', finish: 'End' };
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.1, '⅒×']];
@@ -299,7 +331,8 @@ function fixHTML(rec) {
   if (!note || note.kind === 'none') return ai?.fix && !ai.fault ? aiCard(good) : `<div class="fix good"><h2>Great swing</h2><p>I checked everything I can see and found nothing big to fix.</p>${good}${wait}${next}</div>`;
   const prob = (k, small, t, extra = '') => { const own = ai && ai.fault === k, now = c && c.k === k;
     return `<div class="fix"><small>${small}</small><h2>${esc(E.FAULT_NAMES[k])}</h2>${meterHTML(t)}<p>${esc(own && ai.why || E.FAULTS[k].what + ' ' + F.COST[k])}</p><p class="cue">${esc(own && ai.feel || E.FAULTS[k].cue)}</p>${extra}${now ? stubborn(c) : ''}${now ? '<button class="pri full" data-c="drill">Show me how to fix it</button>' : next}${ui.points.some(p => p.main) ? '<button class="quiet" data-c="showfix">Show me on the video</button>' : ''}${good}${wait}</div>`; };
-  const k = note.k, t = note.try;
+  const k = note.k, t = note.try, own = chosen(rec);
+  if (own) return prob(own.k, 'You chose this one', own.t);
   if (note.kind === 'new') return prob(k, 'Fix this first', t);
   if (note.kind === 'back') return prob(k, 'This one came back', t);
   if (note.kind === 'still') { const p = note.prev, closer = p && !p.clean && t.gap < p.gap * 0.8; return prob(k, closer ? 'Getting closer' : 'Not yet. Keep going', t, starsHTML(note.clean)); }
@@ -310,10 +343,12 @@ function fixHTML(rec) {
 }
 // Why this problem and not another one, for whoever wants to know.
 function whyHTML(rec) {
-  const pl = plan(), n = pl.notes[rec.id], k = n && (n.next || n.k), t = n && !n.next && n.try, w = pl.cur && pl.cur.k === k && pl.cur.why, d = rec.an && k && rec.an.faults.some(f => f.k === k) ? w || F.diagnose(rec).find(x => x.k === k) : null; if (!k) return '';
+  const pl = plan(), n = pl.notes[rec.id], o = chosen(rec), k = o ? o.k : n && (n.next || n.k), t = o ? o.t : n && !n.next && n.try, w = pl.cur && pl.cur.k === k && pl.cur.from === rec.id && pl.cur.why, d = rec.an && k && rec.an.faults.some(f => f.k === k) ? w || F.diagnose(rec).find(x => x.k === k) : null; if (!k) return '';
   const rest = d ? d.also.map(low) : [];
   return `<h3>${esc(E.FAULT_NAMES[k])}</h3>${t ? `<p>You: ${esc(t.text)}. Aim: ${esc(t.aim)}.</p>` : ''}${rest.length ? `<p>I picked it first because it can cause ${rest.length > 1 ? 'these too' : 'this too'}: ${esc(rest.join(', '))}.</p>` : ''}${d && d.of > 1 ? `<p>It showed up in ${d.seen} of the ${d.of} swings I looked at.</p>` : ''}`;
 }
+// He can choose a different problem after the swing was judged. From then on the card and the replay are about that one.
+function chosen(rec) { const c = plan().cur, n = plan().notes[rec.id], j = c && (c.from === rec.id || c.at > rec.at) && c.k !== (n && (n.next || n.k)) && F.judge(rec, c.k); return j && !j.clean ? { k: c.k, t: j } : null; }
 const pointRow = (p, i) => `<li><button data-c="point" data-i="${i}" aria-pressed="false"><span><b>${esc(p.title)}</b><small>${esc(p.text)}</small></span><small>${E.PHASE_NAMES[p.phase]}</small></button></li>`;
 function swingHTML() {
   const rec = list.get(ui.id), me = ui.me;
@@ -379,23 +414,25 @@ function buildPoints() {
   if (ui.pro) {
     const seen = new Set(); ui.points = E.compare(me, me.an, ui.pro, ui.pro.an).filter(d => d.big && !seen.has(d.k) && seen.add(d.k)).slice(0, 6).map((d, i) => ({ ...d, k: null, title: d.name + ' at ' + (d.phase === 'top' ? 'the top' : E.PHASE_NAMES[d.phase].toLowerCase()), main: !i })); return;
   }
-  const P = me.an.faults.slice(0, 5).map(f => ({ k: f.k, phase: f.phase, ...(f.i > 0 ? { i: f.i } : {}), title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what, main: false }));
-  const ai = rec.ai, note = plan().notes[rec.id], k = note && (note.next || note.k); // the replay stops on the problem being worked on
+  const P = me.an.faults.map(f => ({ k: f.k, phase: f.phase, ...(f.i > 0 ? { i: f.i } : {}), title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what, main: false }));
+  const ai = rec.ai, note = plan().notes[rec.id], own = chosen(rec), k = own ? own.k : note && (note.next || note.k); // the replay stops on the problem being worked on
   for (const p of P) p.main = p.k === k;
-  if (note?.kind === 'fixed' && !note.next) P.forEach(p => { p.main = false; });
+  if (note?.kind === 'fixed' && !note.next && !own) P.forEach(p => { p.main = false; });
+  P.sort((a, b) => b.main - a.main).splice(5);
   for (const q of ai?.points || []) P.push({ part: q.part, phase: q.phase, title: q.title, text: q.text, joints: true, main: false });
   ui.points = P.sort((a, b) => b.main - a.main);
 }
 async function openSwing(id, { ask = false, auto = true } = {}) {
-  const rec = list.get(id); if (!rec) return show('home');
-  try { const me = await load(rec); Object.assign(ui, { id, me, pro: null, proId: null, proName: null, sure: false, aiErr: '' }); player.set(me); buildPoints(); show('swing'); if (auto) { player.pos = 0; player.play(true); } if (ask && sample && imgMax && !rec.ai) askCoach(rec, me); } catch (e) { ui.err = e.message || 'Could not open that swing.'; show('fail'); }
+  const rec = list.get(id); if (!rec) return show('home'); const my = ++opening;
+  try { const me = await load(rec); if (my !== opening) return; Object.assign(ui, { id, me, pro: null, proId: null, proName: null, sure: false, aiErr: '' }); player.set(me); buildPoints(); show('swing'); if (auto) { player.pos = 0; player.play(true); } if (ask && sample && imgMax && !rec.ai) askCoach(rec, me); } catch (e) { if (my !== opening) return; ui.err = e.message || 'Could not open that swing.'; show('fail', { failPro: null }); }
 }
 async function openPro(name) {
   const clips = proClips(name); if (!clips.length) return show('add', { addName: name });
   let rec = list.get(ui.id); if (!rec || !ui.me || !rec.tracked) { rec = mine().find(r => r.tracked && clips.some(c => c.view === r.view)) || mine().find(r => r.tracked); }
   if (!rec) return openSwingAsPro(clips[0]);
   const c = clips.find(x => x.view === rec.view && x.club === rec.club && x.id !== rec.id) || clips.find(x => x.view === rec.view && x.id !== rec.id) || clips.find(x => x.id !== rec.id); if (!c) return host.toast('That is this swing. Open another one to compare.');
-  try { const me = await load(rec), pro = await load(c); Object.assign(ui, { id: rec.id, me, pro, proId: c.id, proName: name, sure: false, aiErr: '' }); player.set(me, pro); buildPoints(); show('swing'); player.pos = 0; player.play(true); } catch (e) { host.toast(e.message || 'Could not open that clip.'); }
+  const my = ++opening;
+  try { const me = await load(rec), pro = await load(c); if (my !== opening) return; Object.assign(ui, { id: rec.id, me, pro, proId: c.id, proName: name, sure: false, aiErr: '' }); player.set(me, pro); buildPoints(); show('swing'); player.pos = 0; player.play(true); } catch (e) { host.toast(e.message || 'Could not open that clip.'); }
 }
 function openSwingAsPro(c) { host.toast('Film or upload your swing and I will put it beside ' + c.name + '.'); }
 
@@ -412,10 +449,10 @@ async function take(blob, { pro = null } = {}) {
   try {
     const sw = await V.readSwing(blob, { club: cfg.club, on, alive: () => my === run }); if (my !== run) return null;
     if (pro && !sw.tracked) throw new Error('The body tracker could not start on this device, so I cannot compare. ' + (sw.why || ''));
-    const rec = await keepSwing(sw, { col: pro ? 'pros' : 'swings', ...(pro ? { name: pro } : {}), ...(sw.why ? { why: sw.why } : {}) }); if (my !== run) return null;
+    const rec = await keepSwing(sw, { col: pro ? 'pros' : 'swings', ...(pro ? { name: pro } : {}), ...(sw.why ? { why: sw.why } : {}) }, () => my === run); if (!rec || my !== run) return null;
     if (pro) { host.toast(pro + ' is ready'); if (mine().some(r => r.tracked)) await openPro(pro); else show('home'); } else { planPriority(); if (hands.on) speak(verdict(plan().notes[rec.id])); await openSwing(rec.id, { ask: true }); }
     return rec;
-  } catch (e) { if (my !== run || e.stopped) return null; console.error(e); ui.err = e.message || String(e); if (pro) { ui.err = pro + ': ' + ui.err; } show('fail'); return null; } finally { lock?.release?.().catch(() => {}); }
+  } catch (e) { if (my !== run || e.stopped) return null; console.error(e); ui.err = e.message || String(e); if (pro) { ui.err = pro + ': ' + ui.err; } show('fail', { failPro: pro, ...(pro ? { addName: pro } : {}) }); return null; } finally { lock?.release?.().catch(() => {}); }
 }
 
 const verdict = n => !n || n.kind === 'none' ? 'Good swing. Nothing big to fix.' : n.kind === 'blind' ? 'I could not see that one well enough.' : n.kind === 'clean' ? `Clean. That is ${n.clean} of ${F.NEED}.` : n.kind === 'fixed' ? 'That is fixed. ' + (n.next ? 'Next problem. ' + E.FAULTS[n.next].what + ' ' + E.FAULTS[n.next].cue : 'Good work.') : n.kind === 'still' ? 'Still there. ' + E.FAULTS[n.k].cue : E.FAULTS[n.k].what + ' ' + E.FAULTS[n.k].cue;
@@ -470,13 +507,14 @@ Reply with ONLY JSON: {"copy":"max 25 words, plain","leave":"max 20 words","dril
 /* ---------- hands-free: the camera watches, spots each swing and replays it ---------- */
 const hands = { on: false, stream: null, rec: null, timer: 0 };
 function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(words2(t)), v = speechSynthesis.getVoices(); u.voice = v.find(x => /en[-_]AU/i.test(x.lang)) || v.find(x => /^en/i.test(x.lang)) || null; speechSynthesis.speak(u); } catch {} }
-function stopLive(all) { hands.loop = false; try { if (hands.rec?.state === 'recording') { hands.rec.onstop = null; hands.rec.stop(); } } catch {} hands.rec = null; if (all) { hands.on = false; clearTimeout(hands.timer); hands.stream?.getTracks().forEach(t => t.stop()); hands.stream = null; try { speechSynthesis.cancel(); } catch {} } }
+function stopLive(all) { hands.loop = false; if (all) hands.want = 0; try { if (hands.rec?.state === 'recording') { hands.rec.onstop = null; hands.rec.stop(); } } catch {} hands.rec = null; if (all) { hands.on = false; clearTimeout(hands.timer); hands.stream?.getTracks().forEach(t => t.stop()); hands.stream = null; try { speechSynthesis.cancel(); } catch {} } }
 async function startLive() {
   const note = $('#c-live'), tell = t => { if (note?.isConnected) { note.hidden = false; note.textContent = t; } };
+  const my = hands.want = Date.now() + Math.random(), left = () => { if (hands.want === my && ui.screen === 'home' && host.view() === 'coach') return false; if (hands.want === my) stopLive(true); return true; }; // he may walk away while it starts
   try {
     if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-    if (!hands.stream) { tell('Starting the camera…'); hands.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } }); }
-    tell('Starting the body tracker…'); speak('Coach on.'); const pl = await V.getTracker('VIDEO', 'lite', (m, p) => tell(m + ' ' + Math.round(p * 100) + '%')); hands.on = true; liveScreen(pl);
+    if (!hands.stream) { tell('Starting the camera…'); const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } }); if (left()) { st.getTracks().forEach(t => t.stop()); return; } hands.stream = st; }
+    tell('Starting the body tracker…'); speak('Coach on.'); const pl = await V.getTracker('VIDEO', 'lite', (m, p) => tell(m + ' ' + Math.round(p * 100) + '%')); if (left()) return; hands.on = true; liveScreen(pl);
   } catch (e) { console.warn(e); stopLive(true); tell(/NotAllowed|NotFound|Security/.test(e?.name) ? 'The camera is not open to this page here. In the Claude phone app, use Film instead. For hands-free, open this page in Safari or Chrome.' : 'Hands-free could not start: ' + (e?.message || e) + '. Use Film instead.'); }
 }
 async function liveScreen(pl) {
@@ -567,7 +605,7 @@ window.addEventListener('ftg:data', () => { if (Object.values(SCREENS).includes(
 const PLAYING = ['games', 'gap', 'game'];
 window.addEventListener('ftg:view', () => {
   const v = host.view(), at = v === 'play' ? PLAYING.includes(ui.screen) : v === 'coach' ? !PLAYING.includes(ui.screen) && ui.screen !== 'more' : ui.screen === 'more';
-  if (v !== 'coach') { run++; stopLive(true); player.playing = false; }
+  if (v !== 'coach') { run++; opening++; stopLive(true); player.playing = false; }
   if (!at || v !== 'coach' && ['work', 'live'].includes(ui.screen)) ui.screen = base();
   document.body.classList.toggle('watching', !!SCREENS[v] && !Object.values(SCREENS).includes(ui.screen)); render();
 });
@@ -582,14 +620,16 @@ window.addEventListener('ftg:view', () => {
   if (sample) { const l = await Promise.resolve().then(() => sample.limits?.()).catch(() => null); imgMax = l?.images?.maxCount || 0; }
   if (db) for (const col of ['swings', 'pros']) db.collection(col).orderBy('at', 'desc').limit(200).onSnapshot(s => {
     if (s.metadata?.fromCache || s.metadata?.hasPendingWrites) return; const ids = new Set();
-    for (const d of s.docs) { ids.add(d.id); if (gone.has(d.id)) continue; const old = list.get(d.id), r = { ...d.data(), id: d.id, col, synced: true }, mine = old?.updated || 0, theirs = r.updated || 0;
-      if (!old || !old.synced || theirs > mine) { list.set(d.id, r); loaded.delete(d.id); if (old) local('rec', 'readwrite', q => q.put(r)); } // changed on another device
-      else if (mine > theirs) touch(old, mine); } // a change made here that never got through
+    for (const d of s.docs) { ids.add(d.id); if (gone.has(d.id)) unsend({ ...d.data(), id: d.id, col }); else receive(d.id, col, d.data()); }
     for (const r of [...list.values()]) if (r.col === col && r.synced && !ids.has(r.id) && s.docs.length < 200) { list.delete(r.id); local('rec', 'readwrite', q => q.delete(r.id)); }
     for (const r of list.values()) if (r.col === col && !r.synced) push(r);
     calm();
   }, e => console.warn('swings sync', e));
-  if (db) { syncActs().then(calm); syncPlays().then(calm); }
+  if (db) {
+    syncActs().then(calm); syncPlays().then(calm); addEventListener('online', retry);
+    const hear = (path, take) => { try { db.doc(path).onSnapshot?.(s => { if (s.exists && !s.metadata?.fromCache && !s.metadata?.hasPendingWrites) { take(s.data()); calm(); } }, e => console.warn(path, e)); } catch (e) { console.warn(path, e); } }; // taps and games from another device
+    hear('golf/fix', d => { joinActs(d.acts); if (news(acts, d.acts || [])) syncActs(); }); hear('golf/games', d => { joinPlays(d.plays); if (news(plays, d.plays || [])) syncPlays(); });
+  }
   if (ui.screen === 'swing') renderSide(); else calm();
 })();
 window.__coach = { ui, list, player, cfg, take, hands, plan, render };

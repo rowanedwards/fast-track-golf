@@ -70,7 +70,7 @@ export function build(swings, acts = []) {
     const t = r && judge(r, k); by[ang] = { k, at, from: r ? r.id : null, view: ang, tries: t ? [t] : [], drills: [], level: 0, misses: 0, mark: t ? t.gap : null, back: !!back, why: why || null };
   };
   const next = (r, at) => { // the next problem to work on, seen in this swing
-    const slip = st.done.find(d => d.slip && judge(r, d.k)); if (slip) { st.done.splice(st.done.indexOf(slip), 1); start(slip.k, r, at, true); return; }
+    const slip = st.done.find(d => { const j = d.slip && judge(r, d.k); return j && !j.clean; }); if (slip) { st.done.splice(st.done.indexOf(slip), 1); start(slip.k, r, at, true); return; }
     const free = r.an.faults.map(f => f.k).filter(k => GAUGE[k] && !(parked[k] > at - REST) && !st.done.some(d => d.k === k) && by.face?.k !== k && by.dtl?.k !== k && judge(r, k));
     if (free.length) { const D = diagnose(r, recent[ang], free), d = D.find(x => r.ai && x.k === r.ai.fault) || D[0]; start(d.k, r, at, false, d); } // Claude has seen the pictures, so its pick wins
   };
@@ -86,8 +86,12 @@ export function build(swings, acts = []) {
     for (const d of st.done) { // keep an eye on what was fixed: a good swing on another day proves it stuck, two bad in three brings it back
       const j = judge(r, d.k); if (!j) continue; d.since.push(j.clean);
       if (j.clean && day(at) !== day(d.at)) d.held = true;
-      if (d.since.slice(-3).filter(x => !x).length >= 2) { d.slip = true; d.held = false; }
+      if (d.since.slice(-3).filter(x => !x).length >= 2) { d.held = false; }
+      d.slip = !j.clean && d.since.slice(-3).filter(x => !x).length >= 2; // clean again means it is not slipping
     }
+    // A problem either angle can show, such as tempo, moves to the angle he is filming now instead of being left behind.
+    const o = ang === 'face' ? 'dtl' : 'face', j0 = !by[ang] && by[o] && !GAUGE[by[o].k].view && judge(r, by[o].k);
+    if (j0 && !j0.clean) { by[ang] = by[o]; by[ang].view = ang; by[o] = null; }
     const c = by[ang]; let note;
     if (!c) { next(r, at); const n = by[ang]; note = n ? { kind: n.back ? 'back' : 'new', k: n.k } : { kind: 'none' }; }
     else {
@@ -133,12 +137,12 @@ export const LEADS_TO = {
   reverse: ['hangBack', 'wing', 'finish'], sway: ['headBack', 'hangBack', 'lift'], headBack: ['hangBack'], dip: ['lift', 'standUp'], tempoFast: ['headFwd', 'level', 'finish'],
   hangBack: ['brace', 'wing', 'lift', 'finish'], level: ['wing'], earlyExt: ['lift'], standUp: ['lift']
 };
-const RECENT = 4;
+const RECENT = 4, HEAD = ['headBack', 'headFwd']; // the head usually follows the body, so it only leads when nothing else is close
 // Weigh every fault in this swing: how bad and how often over the last few, plus half of what it is likely setting off.
 export function diagnose(r, recent = [r], free = r.an.faults.map(f => f.k)) {
   const R = recent.slice(-RECENT), sevIn = (x, k) => (x.an.faults.find(f => f.k === k) || {}).sev || 0;
   const own = k => { const J = R.filter(x => judge(x, k)); return J.length ? J.reduce((t, x) => t + sevIn(x, k), 0) / J.length : 0; };
-  return free.map(k => { const also = (LEADS_TO[k] || []).filter(e => sevIn(r, e) && judge(r, e)), J = R.filter(x => judge(x, k)); return { k, also, seen: J.filter(x => sevIn(x, k)).length, of: J.length, score: own(k) + 0.5 * also.reduce((t, e) => t + own(e), 0) }; }).sort((a, b) => b.score - a.score);
+  return free.map(k => { const also = (LEADS_TO[k] || []).filter(e => sevIn(r, e) && judge(r, e)), J = R.filter(x => judge(x, k)); return { k, also, seen: J.filter(x => sevIn(x, k)).length, of: J.length, score: own(k) * (HEAD.includes(k) && free.some(x => !HEAD.includes(x)) ? 0.5 : 1) + 0.5 * also.reduce((t, e) => t + own(e), 0) }; }).sort((a, b) => b.score - a.score);
 }
 // Left and right are easier than lead and trail. hand: 'R' swings right-handed, so the left side leads.
 // Only in front of a body part, so 'this can lead to a slice' stays as it is.
