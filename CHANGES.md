@@ -1,3 +1,10 @@
+# 25 December 2026, find it, drill it, prove it is fixed (Claude, at Rowan's request)
+- The coach now works on one problem at a time. The first swing picks it (Claude's choice when it matches something measured, otherwise the biggest measured fault), and it stays the problem across swings, days and devices until video shows it is gone.
+- Each problem has a drill screen: gear, three steps, the feel, three sets to tap off, a link to search for a video of the drill, then the check swing with the camera angle that can show that problem. Swing faults have a second drill that comes out after five misses without getting closer.
+- Fixed means clean in 3 of the last 4 swings that could show it. A swing from the wrong angle, or with that part hidden, never counts. Then the next problem starts. Fixed problems are watched: a clean swing on another day marks it as holding, two misses in three bring it back.
+- He can pick a different problem or put one aside for two weeks. The Plan tab priority follows the coach unless it was typed in, or set from ball data.
+- Not yet checked: a real iPhone, a real face-on video, Claude's live answers, and whether the limits suit Rowan's own swing.
+
 # 23 December 2026, swing coach rebuilt around the replay (Claude, at Rowan's request)
 - New first screen: Film or Upload, one swing in, then the replay with the skeleton, one fix, a drill and anything else worth a look. No camera angle or key position to pick: the app works both out.
 - The replay is cut to the golfer and marks the problem on the body: red joints, a green line or ring where they should be. It pauses there. Tap any tip to jump to it. Slow motion, scrubbing, key positions, hand path.

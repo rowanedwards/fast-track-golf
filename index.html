@@ -1225,7 +1225,7 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
  b.disabled=false}
 
 /* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
-window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,
+window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,ready:()=>profileReady||!window.claude?.use,
  setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);

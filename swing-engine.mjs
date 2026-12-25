@@ -128,27 +128,6 @@ export function keyFrames(frames, k) {
 }
 
 /* ---------- analysis ---------- */
-// rehearsal for each fault, done once or twice before the next ball
-export const DRILLS = {
-  stance_lo: 'Set your feet with a club across your shoulders. Heels sit just inside the club for an iron.',
-  stance_hi: 'Set your feet with a club across your shoulders. Heels sit just inside the club for an iron.',
-  spine_lo: 'Stand tall with a club across your hips, push your backside back into it, then let your arms hang.',
-  spine_hi: 'Let your arms hang from your shoulders, then stand up until your hands sit under your chin.',
-  knee_lo: 'Lock your legs, then just unlock them. That is all the knee bend you need.',
-  knee_hi: 'Bounce lightly on the balls of your feet, then settle there before you swing.',
-  headBack: 'Three slow backswings with your head resting on a wall or a mate\'s hand. Turn, do not lean.',
-  sway: 'Put an alignment stick or your bag just outside your trail hip. Turn back without bumping it.',
-  hangBack: 'Step drill: feet together, start back, step to the target, then swing through.',
-  headFwd: 'Hit three half shots with your chest staying behind the ball until it has gone.',
-  lift: 'Slow swings, stop at impact, and check your chest is still over the ball.',
-  dip: 'Turn back with your eyes level with a line on the screen. They stay on it.',
-  armBend: 'Three-quarter swings, stop at the top. Lead arm long, then go.',
-  standUp: 'Backside against a chair or your bag. Keep touching it until the ball has gone.',
-  earlyExt: 'Backside against a chair or your bag. Swap cheeks as you turn, never lose contact.',
-  tempoFast: 'Say "one, two" on the way back and "three" at the ball.',
-  tempoSlow: 'Swing back and through three times without stopping, then hit one at that pace.',
-  finish: 'Hold your finish until the ball lands. Trail toe down, belt buckle at the target.'
-};
 export const FAULT_NAMES = {
   stance_lo: 'Narrow stance', stance_hi: 'Wide stance', spine_lo: 'Too upright', spine_hi: 'Too bent over', knee_lo: 'Too much knee bend', knee_hi: 'Legs too straight',
   headBack: 'Head drifts back', sway: 'Hips slide back', hangBack: 'Weight stays back', headFwd: 'Head goes past the ball', lift: 'Standing up at impact', dip: 'Head drops',
@@ -194,6 +173,7 @@ export function measures(an, club = 'iron') {
     add('earlyExt', 'Hips towards the ball', m.hipsIn, -40, 10, dirn(m.hipsIn, 'in', 'back'), 'within 5 cm');
   }
   add('lift', 'Head height at impact', m.headLift, -25, 9, dirn(m.headLift, 'up', 'down'), 'no more than 5 cm up');
+  add('dip', 'Head drop at the top', m.headDrop, -25, 14, dirn(m.headDrop, 'down', 'up'), 'no more than 7 cm down');
   add('tempo', 'Tempo, back to down', m.tempo, 1.7, 4.6, (m.tempo || 0).toFixed(1) + ' : 1', 'tour about 3 : 1');
   if (m.finishHeld != null) out.push({ k: 'finish', label: 'Finish', v: +m.finishHeld, lo: 1, hi: 1, ok: !!m.finishHeld, text: m.finishHeld ? 'held' : 'fell out of it', aim: 'hold until it lands' });
   return out;
