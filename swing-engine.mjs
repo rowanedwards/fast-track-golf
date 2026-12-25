@@ -1,7 +1,8 @@
 // Swing engine: finds the swing in a stream of body landmarks, names the key positions, measures it,
 // says what to improve and where to draw it, and compares two swings. Pure logic, no DOM. Runs in node.
 // A pose is an array indexed by MediaPipe Pose landmark id: P[i] = {x, y, v} in pixels.
-import { scaleOf, Coach, FAULTS, SETUP, BALL, features, TORSO_CM } from './coach.mjs';
+import { CHIP, analyseChip, chipMeasures, chipPart } from './chip.mjs';
+import { scaleOf, Coach, FAULTS as SWING_FAULTS, SETUP, BALL, features, TORSO_CM } from './coach.mjs';
 
 export const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 export const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
@@ -20,16 +21,16 @@ const ang = (a, b, c) => {
 
 /* ---------- which person is the golfer ---------- */
 // rows: [{t, A: [pose, ...]}]. The golfer is the one whose hands travel furthest for their size, not the caddie or the next bay.
-export function golferIn(rows) {
+export function golferIn(rows, chip = false) {
   const tracks = [];
   for (const r of rows) for (const P of r.A) {
     const f = features(P, true); if (!f) continue;
     let best = null, bd = 0.9; for (const k of tracks) { const l = k.last, d = dist(f.hp, l.hp) / l.torso + Math.abs(Math.log(f.torso / l.torso)); if (l.t !== r.t && d < bd) { bd = d; best = k; } }
-    if (!best) tracks.push(best = { n: 0, hands: [], T: [], hp: [] });
-    best.last = { hp: f.hp, torso: f.torso, t: r.t }; best.n++; best.T.push(f.torso); best.hp.push(f.hp); if (f.hands) best.hands.push((f.hp.y - f.hands.y) / f.torso);
+    if (!best) tracks.push(best = { n: 0, hands: [], side: [], T: [], hp: [] });
+    best.last = { hp: f.hp, torso: f.torso, t: r.t }; best.n++; best.T.push(f.torso); best.hp.push(f.hp); if (f.hands) { best.hands.push((f.hp.y - f.hands.y) / f.torso); best.side.push((f.hands.x - f.hp.x) / f.torso); }
   }
   const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
-  const val = k => { const h = k.hands.slice().sort((x, y) => x - y), q = p => h[Math.floor((h.length - 1) * p)]; return k.n < 4 || !h.length ? 0 : med(k.T) * Math.min(1.8, q(0.96) - q(0.04)) * Math.min(1, k.n / rows.length * 3); };
+  const val = k => { const h = (chip ? k.side : k.hands).slice().sort((x, y) => x - y), q = p => h[Math.floor((h.length - 1) * p)]; return k.n < 4 || !h.length ? 0 : med(k.T) * Math.min(1.8, q(0.96) - q(0.04)) * Math.min(1, k.n / rows.length * 3); };
   const top = tracks.sort((a, b) => val(b) - val(a))[0]; if (!top) return null;
   return { x: med(top.hp.map(p => p.x)), y: med(top.hp.map(p => p.y)), torso: med(top.T) };
 }
@@ -159,10 +160,10 @@ export function keyFrames(frames, k) {
 // The ball is there while the club is up behind you and gone while you finish, so the difference between those two pictures is the ball.
 // g: grey pictures (one byte a pixel, w by h) of the ground in front of the feet, one per frame. ox, oy: where that patch sits in the frame.
 // Returns {x, y, frame} in frame pixels, or null when it is not clear cut (moving camera, no ball, hidden ball).
-export function findBall(g, w, h, ox, oy, frames, keys) {
+export function findBall(g, w, h, ox, oy, frames, keys, chip = false) {
   const s = handSeries(frames), A0 = frames[keys.address].P, fa = features(A0, true); if (!fa || !s[keys.address]) return null;
   const T = fa.torso, base = s[keys.address].h, up = i => s[i] && s[i].h > base + 0.55, few = a => a.length <= 9 ? a : Array.from({ length: 9 }, (_, i) => a[Math.round(i * (a.length - 1) / 8)]);
-  const idx = frames.map((_, i) => i), before = few(idx.filter(i => i > keys.address && i < keys.impact && up(i))), after = few(idx.filter(i => i > keys.impact && up(i)));
+  const idx = frames.map((_, i) => i), gone = i => s[i] && Math.abs(s[i].x - s[keys.address].x) > T * 0.22, away = chip ? gone : up, before = few(idx.filter(i => i > keys.address && i < keys.impact && away(i))), after = few(idx.filter(i => i > keys.impact && away(i)));
   if (before.length < 3 || after.length < 3) return null;
   const med = list => { const o = new Float32Array(w * h), b = []; for (let p = 0; p < o.length; p++) { b.length = 0; for (const i of list) b.push(g[i][p]); b.sort((x, y) => x - y); o[p] = b[b.length >> 1]; } return o; };
   const A = med(before), B = med(after), sum = f => { const S = new Float64Array((w + 1) * (h + 1)); for (let y = 0; y < h; y++) for (let x = 0, r = 0; x < w; x++) { r += f(y * w + x); S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + r; } return (x0, y0, x1, y1) => S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0]; };
@@ -183,7 +184,7 @@ export function findBall(g, w, h, ox, oy, frames, keys) {
   const down = frames[keys.impact].t - frames[keys.top].t;
   if (frame == null || frames[frame].t < frames[keys.top].t + down * 0.5 || frames[frame].t > frames[keys.impact].t + down * 0.8) return null;
     // it left between this frame and the one before: keep the one with the hands nearer a normal strike, a little ahead of address
-  const x0 = s[keys.address].x, tg = Math.sign(x0 - s[keys.top].x) || 1, off0 = i => s[i] ? Math.abs((s[i].x - x0) * tg / T - STRIKE) : 9;
+  const x0 = s[keys.address].x, tg = Math.sign(x0 - s[keys.top].x) || 1, off0 = i => s[i] ? Math.abs((s[i].x - x0) * tg / T - (chip ? 0.05 : STRIKE)) : 9;
   if (face && off0(frame - 1) < off0(frame)) frame--;
   return { x: best.x + ox, y: best.y + oy, frame };
 }
@@ -194,17 +195,21 @@ export const FAULT_NAMES = {
   stance_lo: 'Feet too close together', stance_hi: 'Feet too wide apart', spine_lo: 'Standing too tall', spine_hi: 'Bending over too much', knee_lo: 'Knees too bent', knee_hi: 'Legs too straight',
   headBack: 'Head moves back', sway: 'Hips slide sideways', hangBack: 'Weight stays on your trail foot', headFwd: 'Head slides forward', lift: 'Standing up as you hit', dip: 'Head drops down',
   ball_lo: 'Ball too near your trail foot', ball_hi: 'Ball too near your lead foot', reverse: 'Leaning the wrong way', level: 'Chest too far over the ball', wing: 'Lead arm bends too soon', brace: 'Lead leg stays bent',
-  standUp: 'Body lifts up', earlyExt: 'Hips push at the ball', tempoFast: 'Rushing it', tempoSlow: 'Slow back, then a rush', finish: 'Losing your balance'
+  standUp: 'Body lifts up', earlyExt: 'Hips push at the ball', tempoFast: 'Rushing it', tempoSlow: 'Slow back, then a rush', finish: 'Losing your balance',
+  ...chipPart(g => g.name)
 };
+export const FAULTS = { ...SWING_FAULTS, ...CHIP };
 export const FAULT_PHASE = {
   stance_lo: 'address', stance_hi: 'address', spine_lo: 'address', spine_hi: 'address', knee_lo: 'address', knee_hi: 'address',
   headBack: 'top', sway: 'top', dip: 'top', reverse: 'top', hangBack: 'impact', headFwd: 'impact', lift: 'impact', standUp: 'impact', earlyExt: 'impact',
   ball_lo: 'address', ball_hi: 'address', level: 'impact', wing: 'impact', brace: 'impact',
-  tempoFast: 'top', tempoSlow: 'top', finish: 'finish'
+  tempoFast: 'top', tempoSlow: 'top', finish: 'finish',
+  ...chipPart(g => g.phase)
 };
 
 // A swing: {view, club, slow, frames:[{t, P}], keys:{phase:index}}
 export function analyse(sw) {
+  if (sw.club === 'chip') return analyseChip(sw);
   const { frames, keys, slow = 1 } = sw, fr = frames.map(f => ({ t: f.t / slow, P: f.P, f: features(f.P, true) })), A = fr[keys.address];
   if (!A || !A.f || !A.f.hands) return null;
   const a = A.f, shW = mean(fr.slice(0, keys.address + 1).filter(x => x.f).map(x => x.f.shW)), view = sw.view || (shW >= 0.38 ? 'face' : 'dtl');
@@ -220,6 +225,7 @@ export function analyse(sw) {
 // Plain list of what was measured, with the range to aim for. Positive talk first: ok === true is a strength.
 const cm = p => Math.round(Math.abs(p) / 100 * TORSO_CM);
 export function measures(an, club = 'iron') {
+  if (club === 'chip') return chipMeasures(an.m);
   const m = an.m, out = [], add = (k, label, v, lo, hi, text, aim) => { if (Number.isFinite(v)) out.push({ k, label, v, lo, hi, ok: v >= lo && v <= hi, text, aim }); };
   const tiltText = v => Math.abs(v) < 1 ? 'upright' : Math.round(Math.abs(v)) + '° ' + (v > 0 ? 'away from it' : 'towards it');
   const deg = v => Math.round(v) + '°', dirn = (v, p, n) => cm(v) < 1 ? 'steady' : cm(v) + ' cm ' + (v > 0 ? p : n);
@@ -263,21 +269,26 @@ export function drawingFor(k, sw, an, i) {
   const midRange = q => { const r = SETUP[q].r[sw.club] || SETUP[q].r.iron; return (r[0] + r[1]) / 2; };
   switch (k) {
     case 'headBack': case 'headFwd': case 'lift': case 'dip': headTo({ x: n0.x, y: n0.y }); break;
-    case 'sway': case 'earlyExt': hipTo(fa.hp.x); break;
+    case 'sway': case 'c_sway': case 'earlyExt': hipTo(fa.hp.x); break;
     case 'hangBack': hipTo(fa.hp.x + (an.view === 'face' ? an.sign : 0) * T * 0.22); break;
     case 'standUp': spineTo(fa.spine); break;
     case 'spine_lo': case 'spine_hi': spineTo(midRange('spine')); break;
     case 'knee_lo': case 'knee_hi': out.bad = [25, 26]; out.bones = [[23, 25], [25, 27], [24, 26], [26, 28]]; out.anchor = P[L.kn]; break;
-    case 'stance_lo': case 'stance_hi': {
-      const w = scaleOf(A, an.view, fa.sh, fa.torso) * 0.8 * midRange('stance') / 2, c = mid(P[27], P[28]), y = Math.max(P[27].y, P[28].y);
+    case 'c_set': case 'c_back': { // the whole body should be over, or ahead of, this line
+      const body = q => (q.sh.x + q.hp.x) / 2, x = (k === 'c_set' ? (P[27].x + P[28].x) / 2 : body(fa)) + an.sign * T * 0.06, y = (f.sh.y + f.hp.y) / 2;
+      out.bad = [11, 12, 23, 24]; out.bones = [[11, 23], [12, 24]]; out.marks.push({ type: 'line', a: { x, y: f.sh.y - T * 0.1 }, b: { x, y: Math.max(P[27].y, P[28].y) } }, { type: 'arrow', a: { x: body(f), y }, b: { x, y } }); out.anchor = { x: body(f), y }; break;
+    }
+    case 'stance_lo': case 'stance_hi': case 'c_wide': {
+      const w = scaleOf(A, an.view, fa.sh, fa.torso) * 0.8 * (k === 'c_wide' ? 0.75 : midRange('stance')) / 2, c = mid(P[27], P[28]), y = Math.max(P[27].y, P[28].y);
       out.bad = [27, 28]; out.bones = [[25, 27], [26, 28]];
       for (const s of [-1, 1]) out.marks.push({ type: 'line', a: { x: c.x + s * w, y: y - T * 0.28 }, b: { x: c.x + s * w, y: y + T * 0.14 } });
       out.anchor = { x: c.x, y }; break;
     }
     case 'reverse': case 'level': { const r = (k === 'level' ? 12 : 4) * Math.PI / 180, b = { x: f.hp.x - an.sign * Math.sin(r) * T * 1.25, y: f.hp.y - Math.cos(r) * T * 1.25 }; out.bad = [11, 12]; out.bones = [[11, 23], [12, 24]]; out.marks.push({ type: 'line', a: f.hp, b }, { type: 'arrow', a: f.sh, b: { x: f.hp.x + (b.x - f.hp.x) * 0.8, y: f.hp.y + (b.y - f.hp.y) * 0.8 } }); out.anchor = f.sh; break; }
     case 'brace': { const h = P[L.hip], q = P[L.an]; out.bad = [L.kn]; out.bones = [[L.hip, L.kn], [L.kn, L.an]]; out.marks.push({ type: 'line', a: h, b: q }); out.anchor = P[L.kn]; break; }
+    case 'c_ball': { const b = sw.ball || { x: (P[27].x + P[28].x) / 2, y: Math.max(P[27].y, P[28].y) + T * 0.3 }, z = { x: (P[27].x + P[28].x) / 2, y: b.y }; out.marks.push({ type: 'zone', p: z, r: T * 0.12 }, { type: 'arrow', a: b, b: z }, { type: 'dot', p: b }); out.anchor = b; break; }
     case 'ball_lo': case 'ball_hi': { const t = P[trailIds(an.sign).an], l = P[L.an], r = BALL[sw.club] || BALL.iron, b = sw.ball || { x: (t.x + l.x) / 2, y: Math.max(t.y, l.y) + T * 0.3 }, z = { x: t.x + (l.x - t.x) * (r[0] + r[1]) / 2, y: b.y }; out.marks.push({ type: 'zone', p: z, r: T * 0.12 }, { type: 'arrow', a: b, b: z }, { type: 'dot', p: b }); out.anchor = b; break; }
-    case 'wing': {
+    case 'wing': case 'c_scoop': {
       const s = P[L.sh], e = P[L.el], w = P[L.wr], len = dist(s, e) + dist(e, w), d = dist(s, w) || 1;
       out.bad = [L.el]; out.bones = [[L.sh, L.el], [L.el, L.wr]]; out.marks.push({ type: 'line', a: s, b: { x: s.x + (w.x - s.x) / d * len, y: s.y + (w.y - s.y) / d * len } }); out.anchor = e; break;
     }
@@ -354,4 +365,4 @@ export function overlayPose(pro, anPro, j, me, anMe) {
 export const packPoses = (frames, w, h) => frames.map(f => f.P ? JOINTS.map(i => { const p = f.P[i] || { x: 0, y: 0, v: 0 }; return Math.round(p.x / w * 2000) + ' ' + Math.round(p.y / h * 2000) + ' ' + Math.round(clamp(p.v, 0, 1) * 9); }).join(' ') : '').join(';');
 export const unpackPoses = (str, w, h) => str.split(';').map(row => { if (!row) return null; const v = row.split(' ').map(Number), P = []; JOINTS.forEach((i, n) => { P[i] = { x: v[n * 3] / 2000 * w, y: v[n * 3 + 1] / 2000 * h, v: v[n * 3 + 2] / 9 }; }); return P; });
 
-export { FAULTS, features };
+export { features };

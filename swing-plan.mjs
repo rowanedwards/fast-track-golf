@@ -1,7 +1,8 @@
 // The fix loop: find one problem, drill it, prove it is fixed on video, move to the next one.
 // Pure logic, no DOM. The state is never saved as such: it is worked out from the saved swings plus the few things
 // Rowan tapped (acts), so deleting or re-measuring a swing, or opening the app on another phone, always gives the same answer.
-import { FAULTS, SETUP, BALL, TORSO_CM } from './coach.mjs';
+import { SETUP, BALL, TORSO_CM } from './coach.mjs';
+import { CHIP, chipPart } from './chip.mjs';
 import { DRILLS } from './drills.mjs';
 export { DRILLS };
 
@@ -39,6 +40,8 @@ for (const [k, view, say] of [['stance', 'face', times], ['spine', 'dtl', deg], 
 }
 const spot = v => Math.round(v * 100) + '% of the way to your lead foot', ball = c => BALL[c] || BALL.iron, bAim = c => ball(c).map(v => Math.round(v * 100)).join(' to ') + '%';
 GAUGE.ball_lo = { m: 'ball', view: 'face', min: c => ball(c)[0], say: spot, aim: bAim }; GAUGE.ball_hi = { m: 'ball', view: 'face', max: c => ball(c)[1], say: spot, aim: bAim };
+for (const [k, g] of Object.entries(CHIP)) GAUGE[k] = { m: g.m, view: 'face', chip: true, max: g.max, min: g.min, say: g.say, aim: g.aim, span: g.span };
+export const isChip = r => r.club === 'chip';
 const of = (x, club) => typeof x === 'function' ? x(club) : x;
 
 // How far past the limit fills the red half of the meter. off: 0 = very good, 0.5 = the limit, 1 = a long way out.
@@ -46,11 +49,11 @@ const SPAN = { headBack: 20, sway: 16, shift: 20, headFwd: 20, lean: 12, side: 1
 
 // Did this swing show the problem? null when it cannot tell: wrong camera angle, or that part was not visible.
 export function judge(rec, k) {
-  const g = GAUGE[k], an = rec && rec.an; if (!g || !an || g.view && an.view !== g.view) return null;
+  const g = GAUGE[k], an = rec && rec.an; if (!g || !an || !!g.chip !== isChip(rec) || g.view && an.view !== g.view) return null; // a full swing says nothing about a chipping problem, or the other way round
   let v = an.m[g.m]; if (typeof v === 'boolean') v = +v; if (!Number.isFinite(v)) return null;
   const gap = g.max != null ? v - of(g.max, rec.club) : of(g.min, rec.club) - v; // how far outside the limit
-  const clean = !an.faults.some(f => f.k === k), rnd = g.max != null ? clean ? Math.floor : Math.ceil : clean ? Math.round : Math.floor;
-  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club), off: SPAN[g.m] ? Math.max(clean ? 0.04 : 0.54, Math.min(clean ? 0.46 : 0.96, 0.5 + gap / SPAN[g.m] / 2)) : null };
+  const clean = !an.faults.some(f => f.k === k), rnd = g.max != null ? clean ? Math.floor : Math.ceil : clean ? Math.round : Math.floor, span = g.span || SPAN[g.m];
+  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club), off: span ? Math.max(clean ? 0.04 : 0.54, Math.min(clean ? 0.46 : 0.96, 0.5 + gap / span / 2)) : null };
 }
 
 const day = t => new Date(t).toDateString();
@@ -59,7 +62,9 @@ const isFixed = tries => tries.length > 0 && tries[tries.length - 1].clean && cl
 
 // swings: saved records {id, at, club, tracked, an, ai}. acts: [{at, type: 'pick' | 'skip' | 'drill', k, id}].
 // Returns {cur, done, notes}. notes[swing id] says what that swing meant for the problem being worked on at the time.
-export function build(swings, acts = []) {
+// Chips and full swings are two separate jobs, so each has its own problem to work on. chip picks which one.
+export function build(swings, acts = [], chip = null) {
+  if (chip != null) { swings = swings.filter(r => isChip(r) === chip); acts = acts.filter(a => !!GAUGE[a.k]?.chip === chip); }
   const S = swings.filter(r => r.tracked && r.an), byId = new Map(S.map(r => [r.id, r]));
   const ev = [...S.map(r => ({ at: r.at, r })), ...acts.map(a => ({ at: a.at, a }))].sort((x, y) => x.at - y.at || (x.r ? -1 : 1));
   // One problem at a time for each camera angle, because one angle cannot check the other. cur is the one for the angle filmed last,
@@ -128,14 +133,16 @@ export const COST = {
   hangBack: 'You hit the ground first, or the top of the ball.', headFwd: 'The club chops down and the ball flies off to the side.', lift: 'You hit the top of the ball.', dip: 'You have to come back up again before you hit it.',
   ball_lo: 'The club chops down on it, and the ball flies off to the side.', ball_hi: 'The club is on its way up, so you hit the top of the ball.', reverse: 'You fall backwards as you hit, so the shot is weak.', level: 'The club chops across the ball, so it curves or goes off line.',
   wing: 'You lose distance and the ball flies off to the side.', brace: 'You have nothing to push against, so you lose distance.', standUp: 'You hit a different part of the club each time.', earlyExt: 'Your arms get stuck, so the ball goes anywhere.',
-  tempoFast: 'Your arms take over and the timing goes.', tempoSlow: 'It is hard to do the same way twice.', finish: 'If you wobble at the end, you were wobbling when you hit it.'
+  tempoFast: 'Your arms take over and the timing goes.', tempoSlow: 'It is hard to do the same way twice.', finish: 'If you wobble at the end, you were wobbling when you hit it.',
+  ...chipPart(g => g.cost)
 };
 // What tends to cause what. One fault often sets off the others, so the first in the chain is the one to work on.
 // This is ordinary coaching logic, not a study: it only ever chooses between faults that were actually measured.
 export const LEADS_TO = {
   stance_lo: ['finish'], stance_hi: ['hangBack'], ball_hi: ['headFwd', 'level'], spine_hi: ['standUp', 'lift', 'earlyExt'], knee_lo: ['lift', 'standUp', 'earlyExt'],
   reverse: ['hangBack', 'wing', 'finish'], sway: ['headBack', 'hangBack', 'lift'], headBack: ['hangBack'], dip: ['lift', 'standUp'], tempoFast: ['headFwd', 'level', 'finish'],
-  hangBack: ['brace', 'wing', 'lift', 'finish'], level: ['wing'], earlyExt: ['lift'], standUp: ['lift']
+  hangBack: ['brace', 'wing', 'lift', 'finish'], level: ['wing'], earlyExt: ['lift'], standUp: ['lift'],
+  c_set: ['c_sway', 'c_back', 'c_scoop'], c_wide: ['c_sway', 'c_back'], c_ball: ['c_back', 'c_scoop'], c_sway: ['c_back', 'c_scoop'], c_back: ['c_scoop']
 };
 const RECENT = 4, HEAD = ['headBack', 'headFwd']; // the head usually follows the body, so it only leads when nothing else is close
 // Weigh every fault in this swing: how bad and how often over the last few, plus half of what it is likely setting off.

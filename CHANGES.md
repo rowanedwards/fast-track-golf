@@ -1,3 +1,11 @@
+# 25 December 2026, chipping coach (Claude, at Rowan's request)
+- A fourth club, Chip. Film one from the front, get one thing to fix and one drill, then 3 good chips out of 4 and it is fixed. It is separate from the full swing problem.
+- Six problems: leaning back at the start, feet too wide, ball too far forward, hips sliding back, falling back at the hit, lead arm folding after it. Each has a drill and a video, matched by reading the coach's words. Nobody has watched the footage.
+- Left out on purpose: standing up and a longer back swing than through swing, because good coaches teach both. The club, its face and where it meets the ground cannot be seen.
+- A chip filmed with another club picked, or a full swing filmed as a chip, is refused with a message saying what to pick.
+- No pro comparison, hands-free or ball flight for chips.
+- Not checked on a real chip: none could be found. Tested on simulated chips and on six clips cut from tour full swings into chip-shaped motion. The limits come from coaching advice and need tuning on Rowan's own chips.
+
 # 25 December 2026, every drill matches its video (Claude, at Rowan's request)
 - The 16 videos labelled "A coach on this problem" were read word for word. One already matched, the rest had their drill rewritten to what the coach teaches or got a better video. Links start where the drill starts.
 - Two drills carry a warning (`warn`): a sore knee, and never hitting a ball while standing on the Frisbee. Chair or wall instead of a bag that can tip.

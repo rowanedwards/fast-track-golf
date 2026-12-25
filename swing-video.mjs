@@ -1,6 +1,7 @@
 // Turns a video file into a tracked swing: frames cut to the golfer, the skeleton on every frame, key positions, analysis.
 // Everything runs on the phone. No upload is needed for any of this.
 import { golferIn, pickPose, findBall, findSwing, slowFactor, samplePlan, cropBox, smooth, keyFrames, analyse, features, JOINTS } from './swing-engine.mjs';
+import { findChip, chipKeys, chipSlow } from './chip.mjs';
 
 const here = p => new URL(p, document.baseURI).href;
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -76,7 +77,7 @@ export async function seek(v, t) {
 }
 const sure = async (v, t) => await seek(v, t) || await seek(v, t); // a slow phone gets a second go; after that the moment is left out, never guessed
 
-const COLS = 8, PER = 32;
+const COLS = 8, PER = 32, BIG = 'That looks like a full swing. Pick the club you used, then use the video again.';
 const MIXED = 'Someone is standing right behind the golfer and I keep mixing them up. Use a clip with nobody close behind.';
 // on(message, progress 0..1, canvas or null, pose): called often enough to animate.
 export async function readSwing(blob, { view = null, club = 'iron', on = () => {}, alive = () => true } = {}) {
@@ -97,23 +98,26 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
         const A = toPoses(pl.detect(sc), sc.width, sc.height), P = A[0] || null; rows.push({ t, A, P });
         on('Finding your swing', a + (b - a) * i / times.length, sc, P); if (i % 2 === 0) await wait(0);
       }
-      rows.sort((x, y) => x.t - y.t); ref = golferIn(rows); if (ref) for (const r of rows) r.P = pickPose(r.A, ref); // stay on the golfer when someone else is in the picture
+      rows.sort((x, y) => x.t - y.t); ref = golferIn(rows, chip); if (ref) for (const r of rows) r.P = pickPose(r.A, ref); // stay on the golfer when someone else is in the picture
     };
-    let ref = null;
+    let ref = null; const chip = club === 'chip', find = chip ? findChip : findSwing, slowOf = chip ? chipSlow : slowFactor;
     const n = Math.round(Math.max(14, Math.min(100, D * 9))), grid = Array.from({ length: n }, (_, i) => D * (i + 0.5) / n);
     await look(grid, 0.12, 0.5);
-    let key = findSwing(rows);
+    let key = find(rows);
     const gap = D / n, thirds = ts => ts.flatMap(t => [t + gap / 3, t + 2 * gap / 3]).filter(t => t < D);
-    if (!key) { await look(thirds(grid), 0.5, 0.58); key = findSwing(rows); } // a real speed downswing can fall between two looks
-    else if (slowFactor(key) === 1) { await look(thirds(grid.filter(t => t > key.top - 0.45 && t < key.impact + 0.35)), 0.5, 0.58); key = findSwing(rows) || key; }
+    if (!key) { await look(thirds(grid), 0.5, 0.58); key = find(rows); } // a real speed downswing can fall between two looks
+    else if (slowOf(key) === 1) { await look(thirds(grid.filter(t => t > key.top - 0.45 && t < key.impact + 0.35)), 0.5, 0.58); key = find(rows) || key; }
     const seenN = rows.filter(r => r.P).length;
     const crowd = () => rows.filter(r => r.A.length > 1).length > rows.length * 0.25;
     if (!key && crowd()) throw new Error(MIXED);
+    if (!key && seenN >= rows.length * 0.3) { const c = chip ? null : findChip(rows); if (c && !c.big && !c.side) throw new Error('That looks like a chip. Pick Chip, then use the video again.'); if (chip) throw new Error(findSwing(rows) ? BIG : 'I could not find a chip in that clip. Film from the front, start before you take the club back, and hold your finish.'); }
+    if (chip && key && key.side) throw new Error('Film chips from the front, so your chest faces the phone.');
+    if (chip && key && key.big) throw new Error(BIG);
     if (!key) throw new Error(seenN < rows.length * 0.3 ? 'I could not see you clearly. Get your whole body in the picture, in good light, and film again.' : 'I could not find a full swing in that clip. It needs to start before you take the club back and end after your finish.');
     key.first = 0; key.last = D - 0.02;
 
     // 2. close look at the swing, cut to the golfer
-    const slow = slowFactor(key), box = cropBox(rows, key, sc.width, sc.height), times = samplePlan(key, slow);
+    const slow = slowOf(key), box = cropBox(rows, key, sc.width, sc.height), times = samplePlan(key, slow);
     const src = { x: box.x / k, y: box.y / k, w: box.w / k, h: box.h / k }, area = 262144, ar = src.w / src.h;
     const ch = Math.round(Math.min(src.h * 1.25, Math.sqrt(area / ar))), cw = Math.round(ch * ar);
     const q0 = cw / box.w, mine = ref && { x: (ref.x - box.x) * q0, y: (ref.y - box.y) * q0, torso: ref.torso * q0 };
@@ -127,9 +131,9 @@ export async function readSwing(blob, { view = null, club = 'iron', on = () => {
       const A = toPoses(pl.detect(cell), cw, ch), P = mine ? pickPose(A, mine) : A[0] || null; frames.push({ t: times[i], P });
       on('Tracking your body', 0.6 + 0.36 * (i + 1) / times.length, cell, P); await wait(0);
     }
-    const fr = smooth(frames), keys = keyFrames(fr, key); if (!keys) throw new Error('I lost sight of you during the swing. Try a brighter spot with your whole body in the picture.');
+    const fr = smooth(frames), keys = chip ? chipKeys(fr, key) : keyFrames(fr, key); if (!keys) throw new Error('I lost sight of you during the swing. Try a brighter spot with your whole body in the picture.');
     const hgt = i => { const f = features(fr[i].P, true); return f && f.hands ? (f.hp.y - f.hands.y) / f.torso : NaN; };
-    if (hgt(keys.top) - hgt(keys.address) < 0.75) throw new Error(crowd() ? MIXED : 'I lost track of your hands on the way back. Film again in good light, whole body in the picture.'); // even a half shot lifts the hands further than this
+    if (!chip && hgt(keys.top) - hgt(keys.address) < 0.75) throw new Error(crowd() ? MIXED : 'I lost track of your hands on the way back. Film again in good light, whole body in the picture.'); // even a half shot lifts the hands further than this
     const sw = { view, club, slow, w: cw, h: ch, frames: fr, keys, sheets, tracked: true }; readBall(sw); sw.an = analyse(sw);
     if (!sw.an) throw new Error('I could not see your hands and hips well enough to measure that swing. Film from face on or down the line, whole body in the picture.');
     sw.view = sw.an.view; on('Done', 1); return sw;
@@ -144,7 +148,7 @@ function readBall(sw) {
     const y0 = Math.max(0, Math.floor(ay - T * 0.1)), y1 = Math.min(sw.h, Math.ceil(ay + T)), w = x1 - x0, h = y1 - y0; if (w < 20 || h < 12) return;
     const one = canvas(w, h), g = one.getContext('2d', { willReadFrequently: true });
     const grey = sw.frames.map((_, i) => { const q = i % PER; g.drawImage(sw.sheets[Math.floor(i / PER)], (q % COLS) * sw.w + x0, Math.floor(q / COLS) * sw.h + y0, w, h, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h); for (let p = 0; p < o.length; p++) o[p] = (d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]) / 3; return o; });
-    const b = findBall(grey, w, h, x0, y0, sw.frames, sw.keys); if (!b) return;
+    const b = findBall(grey, w, h, x0, y0, sw.frames, sw.keys, sw.club === 'chip'); if (!b) return;
     const k = sw.keys; sw.ball = { x: b.x, y: b.y }; k.impact = b.frame; if (k.delivery >= k.impact) k.delivery = Math.round((k.top + k.impact) / 2); k.finish = Math.max(k.finish, k.impact + 1);
   } catch (e) { console.warn('ball', e); }
 }

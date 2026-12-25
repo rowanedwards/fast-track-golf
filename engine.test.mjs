@@ -1,8 +1,8 @@
 // node --test engine.test.mjs. Simulated swings with known faults, so every rule is checked without a video.
 import * as B from './flight.mjs'; import { report } from './tune.mjs';
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { findBall, golferIn, pickPose, findSwing, samplePlan, slowFactor, keyFrames, analyse, compare, overlayPose, mapPos, packPoses, unpackPoses, drawingFor, shape, FAULT_PHASE, FAULT_NAMES } from './swing-engine.mjs';
-import { FAULTS } from './coach.mjs'; import { build, judge, drillFor, DRILLS, COST, GAUGE, NEED, diagnose, sided, handOf } from './swing-plan.mjs'; import { start, over, score, best, gap, roundError, randomNine } from './scratch.mjs';
+import { findBall, golferIn, pickPose, findSwing, samplePlan, slowFactor, keyFrames, analyse, compare, overlayPose, mapPos, packPoses, unpackPoses, drawingFor, shape, FAULTS, FAULT_PHASE, FAULT_NAMES } from './swing-engine.mjs';
+import { findChip, chipKeys, chipSlow, CHIP } from './chip.mjs'; import { build, judge, drillFor, DRILLS, COST, GAUGE, NEED, diagnose, sided, handOf } from './swing-plan.mjs'; import { start, over, score, best, gap, roundError, randomNine } from './scratch.mjs';
 const S = u => u * u * (3 - 2 * u), lerp = (a, b, u) => a + (b - a) * S(Math.max(0, Math.min(1, u)));
 // Face-on golfer, target on the right. T = torso 100 px.
 export function golfer({ sway = 0, shift = 24, headBack = 4, headFwd = -2, lift = 0, slow = 1, start = 1, scale = 1, flip = 1, finishHigher = true, rehearsal = false, ox = 300 } = {}) {
@@ -89,7 +89,7 @@ test('an unfinished sim test does not count in the gap', () => { assert.equal(ga
 const shot = (at, club, carry, off, bs = 160, cs = 120) => ({ at, club, carry, offline: off, bs, cs });
 test('clubs written differently on the screen are the same club', () => { for (const [a, b] of [['7I', '7 iron'], ['Iron 7', '7 iron'], ['7', '7 iron'], ['1W', 'Driver'], ['3W', '3 wood'], ['W5', '5 wood'], ['4H', '4 hybrid'], ['PW', 'Pitching wedge'], ['56°', '56° wedge'], ['', '']]) assert.equal(B.clubName(a), b, a); });
 test('sim numbers: units convert, impossible ones are dropped, repeats are skipped', () => { const [a] = B.tidy([{ club: '7I', carry: 150, bs: 110, cs: 80, offline: -900, spin: 6500 }], { distance: 'yd', speed: 'mph' }); assert.equal(a.carry, 137.16); assert.equal(a.offline, undefined); assert.ok(Math.abs(a.smash - 1.38) < 0.01); assert.equal(B.tidy([{ club: '7I', carry: 150, bs: 110 }], { distance: 'm', speed: null })[0].bs, undefined); assert.equal(B.tidy([{ club: '7I' }], { distance: 'm' }).length, 0); assert.equal(B.fresh([a, { ...a }, { ...a, carry: 130 }], []).length, 2); assert.equal(B.fresh([a], [a]).length, 0); });
-test('every fault says which ball number it should move', () => { for (const k of Object.keys(GAUGE)) assert.ok(B.MOVES[k]?.length && B.MOVES[k].every(s => B.STATS[s]), k); });
+test('every fault says which ball number it should move', () => { for (const k of Object.keys(GAUGE).filter(k => !GAUGE[k].chip)) assert.ok(B.MOVES[k]?.length && B.MOVES[k].every(s => B.STATS[s]), k); });
 test('a real change shows, noise does not, clubs never mix, and few shots say so', () => {
   const day = (t0, off, n = 8, club = '7I') => Array.from({ length: n }, (_, i) => shot(t0 + i, club, 130 + i % 3, off + (i % 4) * (i % 2 ? 1 : -1))), S = (...x) => B.allShots([{ date: '2026-01-01', units: { distance: 'm', speed: 'km/h' }, shots: x.flat() }]);
   const go = s => B.effect('level', 1000, 2000, s); let e = go(S(day(1000, 20), day(3000, 8))); assert.equal(e.kind, 'better'); assert.equal(e.stat, 'off'); assert.equal(e.club, '7 iron'); assert.equal(go(S(day(1000, 8), day(3000, 20))).kind, 'worse'); assert.equal(go(S(day(1000, 14), day(3000, 14))).kind, 'same');
@@ -98,3 +98,30 @@ test('a real change shows, noise does not, clubs never mix, and few shots say so
 test('shots saved in yards and mph compare with metres', () => { const [a, b] = B.allShots([{ date: '2026-01-01', units: { distance: 'yd', speed: 'mph' }, shots: [{ club: '7 iron', carry: 100, bs: 100 }] }, { date: '2026-01-02', units: { distance: 'm', speed: 'km/h' }, shots: [{ club: '7I', carry: 100 }] }]); assert.ok(Math.abs(a.carry - 91.44) < 1e-6); assert.equal(b.carry, 100); });
 test('the tuning report counts misses and wobble, and says when there are too few swings', () => { const r = report(run(SW, OK, SW, OK)), g = r.groups[0], s = g.rows.find(x => x.k === 'sway'); assert.equal(g.enough, false); assert.equal(s.bad, 2); assert.equal(s.flips, 3); assert.equal(s.note, 'too few swings'); });
 test('every linked video teaches the drill it sits under', () => { for (const [k, D] of Object.entries(DRILLS)) for (const d of D) if (d.video) assert.equal(d.video.same, true, k + ' ' + d.name); });
+
+/* chipping */
+// Face-on chip, target on the right, same body as golfer(). back and thru are how far the hands travel, in % of the torso.
+function chipper({ back = 50, thru = 65, set = 4, sway = 0, fall = 0, lift = 0, bend = 0, wide = 40, ball = 0, slow = 1, rehearsal = false, flip = 1 } = {}) {
+  const X = x => 300 + flip * x, at = tt => {
+    let t = tt / slow - 1; let q = 1; if (rehearsal) { if (t < 3.4) q = 0.8; else t -= 3.4; if (q < 1) t *= 0.6; }
+    const B = 0.6, D = 0.38, F = 0.45; let hx, u, body = 0, ny = 0, el = 0;
+    if (t < 0) hx = 0; else if (t < B) { u = t / B; hx = -back * q * S(u); body = -sway * S(u); }
+    else if (t < B + D) { u = (t - B) / D; hx = -back * q + (back * q) * u * u; body = -sway + (sway - fall) * u; ny = lift * u; }
+    else { u = Math.min(1, (t - B - D) / F); hx = thru * q * (1 - (1 - u) * (1 - u)); if (rehearsal && q < 1 && t > B + D + F) hx *= 1 - S(Math.min(1, (t - B - D - F) / 0.35)); body = -fall; ny = lift; el = bend * Math.min(1, u * 3); }
+    const P = [], j = (i, x, y) => { P[flip < 0 && i ? (i % 2 ? i + 1 : i - 1) : i] = { x: X(x), y, v: 0.95 }; }, b = set + body, wy = 310 - Math.abs(hx) * 0.25;
+    j(0, b, 95 - ny); j(11, b + 20, 150); j(12, b - 20, 150); j(23, b + 12, 250); j(24, b - 12, 250); j(15, hx + b, wy); j(16, hx + b - 6, wy + 4);
+    j(13, (b + 20 + hx + b) / 2 + el, (150 + wy) / 2); j(14, (b - 20 + hx + b) / 2, (150 + wy) / 2); j(25, wide / 2 + 2, 340); j(26, -wide / 2 - 2, 340); j(27, wide / 2, 430); j(28, -wide / 2, 430); j(29, wide / 2, 436); j(30, -wide / 2, 436); j(31, wide / 2 + 4, 440); j(32, -wide / 2 - 4, 440); return P;
+  };
+  const D = (3.2 + (rehearsal ? 3.4 : 0)) * slow, rows = Array.from({ length: Math.round(D * 9) }, (_, i) => ({ t: (i + 0.5) / 9 })).map(r => ({ t: r.t, P: at(r.t) })), k = findChip(rows); if (!k) return null;
+  k.first = 0; k.last = D; const sl = chipSlow(k), frames = samplePlan(k, sl).map(t => ({ t, P: at(t) })), keys = chipKeys(frames, k); if (!keys) return null;
+  const sw = { club: 'chip', slow: sl, frames, keys, ball: { x: X(ball), y: 470 } }; sw.an = analyse(sw); return { ...sw, rows, at, hit: (1 + 0.98 + (rehearsal ? 3.4 : 0)) * slow };
+}
+const near = (s, at, d) => assert.ok(Math.abs(s.frames[s.keys.impact].t - at) < d, s.frames[s.keys.impact].t + ' not ' + at);
+test('a good chip is found, timed and clean, for either hand', () => { for (const flip of [1, -1]) { const s = chipper({ flip }); assert.ok(s); near(s, s.hit, 0.06); assert.equal(s.an.sign, flip); assert.deepEqual(s.an.faults, []); assert.ok(s.an.m.ratio > 1.1); } });
+test('slow motion chips and a rehearsal first are read the same', () => { for (const o of [{ slow: 4 }, { slow: 8 }, { rehearsal: true }]) { const s = chipper(o); assert.ok(s, JSON.stringify(o)); near(s, s.hit, 0.07 * (o.slow || 1)); assert.equal(s.slow, o.slow || 1); assert.deepEqual(s.an.faults.map(f => f.k), []); } });
+test('each chipping problem is caught on its own', () => { for (const [o, k] of [[{ set: -10 }, 'c_set'], [{ wide: 110 }, 'c_wide'], [{ ball: 34 }, 'c_ball'], [{ sway: 16 }, 'c_sway'], [{ fall: 14 }, 'c_back'], [{ bend: 40 }, 'c_scoop']]) { const s = chipper(o); assert.ok(s, k); assert.deepEqual(s.an.faults.map(f => f.k), [k]); assert.equal(judge({ id: 1, at: 1, club: 'chip', an: s.an }, k).clean, false); assert.ok(drawingFor(k, s, s.an, s.keys[FAULT_PHASE[k]])?.anchor, k); } });
+test('a full swing is not a chip, and a chip is not a full swing', () => { const k = findChip(golfer().rows || golfer().frames); assert.ok(!k || k.big); assert.equal(findSwing(chipper().rows), null); });
+test('chips and full swings keep separate problems and never judge each other', () => {
+  const c = o => { const s = chipper(o); return { club: 'chip', tracked: true, an: s.an }; }, S = [rec(SW, 0), { ...c({ fall: 14 }), id: 'k1', at: T0 + 1 }, rec(OK, 2), { ...c(), id: 'k2', at: T0 + 3 }, { ...c(), id: 'k3', at: T0 + 4 }, { ...c(), id: 'k4', at: T0 + 5 }];
+  const a = build(S.slice(0, 2), [], true), b = build(S, [], false), d = build(S, [{ at: T0 + 6, type: 'skip', k: 'sway' }], true); assert.equal(a.cur.k, 'c_back'); assert.equal(b.cur.k, 'sway'); assert.equal(b.cur.tries.length, 2); assert.equal(d.done[0].k, 'c_back'); assert.equal(judge(S[1], 'lift'), null); assert.equal(judge(S[0], 'c_back'), null); assert.equal(report(S).groups.some(g => g.club === 'chip'), true);
+});

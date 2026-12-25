@@ -9,7 +9,7 @@ export const ENOUGH = 10;
 const mid = a => { a = a.slice().sort((x, y) => x - y); const i = a.length >> 1; return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2; };
 export function report(swings) {
   const S = swings.filter(r => r.col !== 'pros' && r.tracked && r.an).sort((a, b) => a.at - b.at), out = [];
-  for (const view of ['face', 'dtl']) for (const club of ['driver', 'iron', 'wedge']) {
+  for (const view of ['face', 'dtl']) for (const club of ['driver', 'iron', 'wedge', 'chip']) {
     const R = S.filter(r => r.an.view === view && r.club === club); if (!R.length) continue;
     const rows = Object.keys(GAUGE).map(k => {
       const J = R.map(r => judge(r, k)).filter(Boolean); if (!J.length) return null;
