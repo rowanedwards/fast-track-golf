@@ -60,5 +60,5 @@ export const DRILLS = {
 };
 DRILLS.stance_hi = DRILLS.stance_lo;
 DRILLS.ball_hi = DRILLS.ball_lo;
-DRILLS.spine_hi = [{ name: 'Stand tall, then tip', kit: 'Nothing', steps: ['Stand up tall. Hold the club straight out in front of you at belt height.', 'Tip forward from your hips until the club touches the ground, then stop.', 'Bend your knees a little. Let your arms hang straight down from your shoulders.'], feel: 'Tall and light on your feet', sets: ['Get ready to hit 5 times, no swing', '5 half shots', '5 normal shots'] }];
+DRILLS.spine_hi = [{ name: 'Set up taller', kit: 'Nothing', steps: ['Stand up straight, no club. Turn back and through, going around, not side to side.', 'Get ready to hit, but keep that tall feeling. Your shoulders should not go past your toes.', 'Check your club on the ground. Its toe sits just a little higher than its heel. If the toe is way up, you are too low.'], feel: 'Tall and ready, turning around', sets: ['Get ready to hit 5 times, no swing', '5 half shots', '5 normal shots'], tip: 'You may hit the top of a few balls at first.', video: { id: 'f0Gr-XBP1qU', by: 'Paul Wilson', ch: 'Paul Wilson Golf', len: '6:29', t: 125, same: true } }];
 DRILLS.knee_hi = DRILLS.knee_lo;

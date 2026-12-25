@@ -1,7 +1,7 @@
 # 25 December 2026, every drill matches its video (Claude, at Rowan's request)
 - The 16 videos labelled "A coach on this problem" were read word for word. One already matched, the rest had their drill rewritten to what the coach teaches or got a better video. Links start where the drill starts.
 - Two drills carry a warning (`warn`): a sore knee, and never hitting a ball while standing on the Frisbee. Chair or wall instead of a bag that can tip.
-- Five drills have no video (they say so by having no button). Nobody has watched the footage, only read the words.
+- Four drills have no video, each a second drill behind one that has. Nobody has watched the footage, only read the words.
 
 # 25 December 2026, X Golf numbers and tuning (Claude, at Rowan's request)
 - One card on the Coach screen, "At X Golf?": pick photos of the sim screen, check the shots Claude read, save. Repeated shots are skipped, impossible numbers are left blank, a missing club is asked for once.
