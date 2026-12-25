@@ -146,7 +146,7 @@ export function diagnose(r, recent = [r], free = r.an.faults.map(f => f.k)) {
 }
 // Left and right are easier than lead and trail. hand: 'R' swings right-handed, so the left side leads.
 // Only in front of a body part, so 'this can lead to a slice' stays as it is.
-const SIDE = /\b(lead|trail)(?= (?:foot|feet|leg|hip|knee|heel|toe|ankle|arm|elbow|hand|wrist|shoulder|chest|side|pocket|back pocket|cheek|one)\b)/gi;
+const SIDE = /\b(lead|trail)(?= (?:foot|feet|leg|thigh|hip|knee|heel|toe|ankle|arm|elbow|hand|wrist|shoulder|chest|side|pocket|back pocket|cheek|one)\b)/gi;
 export const sided = (t, hand = 'R') => String(t).replace(SIDE, w => { const o = (w.toLowerCase() === 'lead') === (hand !== 'L') ? 'left' : 'right'; return w === w.toUpperCase() ? o.toUpperCase() : w[0] === w[0].toUpperCase() ? o[0].toUpperCase() + o.slice(1) : o; });
 export const handOf = swings => { const s = swings.filter(r => r.an && r.an.sign).slice(0, 10); return s.length && s.filter(r => r.an.sign < 0).length > s.length / 2 ? 'L' : 'R'; };
 export const drillFor = cur => { const d = DRILLS[cur.k]; return d[cur.level % d.length]; };

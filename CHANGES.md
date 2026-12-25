@@ -1,3 +1,8 @@
+# 25 December 2026, every drill matches its video (Claude, at Rowan's request)
+- The 16 videos labelled "A coach on this problem" were read word for word. One already matched, the rest had their drill rewritten to what the coach teaches or got a better video. Links start where the drill starts.
+- Two drills carry a warning (`warn`): a sore knee, and never hitting a ball while standing on the Frisbee. Chair or wall instead of a bag that can tip.
+- Five drills have no video (they say so by having no button). Nobody has watched the footage, only read the words.
+
 # 25 December 2026, X Golf numbers and tuning (Claude, at Rowan's request)
 - One card on the Coach screen, "At X Golf?": pick photos of the sim screen, check the shots Claude read, save. Repeated shots are skipped, impossible numbers are left blank, a missing club is asked for once.
 - "Is it helping?" compares ball flight before and after a swing problem went away: same club only, at least 6 shots each side, and only a gap of more than 2.2 standard errors is called a change (`flight.mjs`). Which number each problem should move (`MOVES`) is coaching logic, not a study. It is a before and after, so it cannot prove the cause.

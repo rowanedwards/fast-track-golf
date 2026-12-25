@@ -307,6 +307,7 @@ function drillHTML() {
   const d = F.drillFor(c), n = drillState(c).n, all = n >= d.sets.length;
   return `<div class="drill"><div class="sheet"><button class="sm" data-c="home">Back</button><p class="for">For: ${esc(low(c.k))}</p><h2>${esc(d.name)}</h2>
   ${d.kit === 'Nothing' ? '' : `<p>You need: ${esc(d.kit[0].toLowerCase() + d.kit.slice(1))}.</p>`}
+  ${d.warn ? `<p class="warn">${esc(d.warn)}</p>` : ''}
   ${d.video ? videoLink(d.video, d.video.same ? 'Watch this drill' : 'A coach on this problem') : ''}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="feel"><b>The feel:</b> ${esc(d.feel)}.</p>
   ${d.tip ? `<p class="mute">${esc(d.tip)}</p>` : ''}</div>
   <div class="sheet"><h3>Tap each one when you have done it</h3><div class="sets">${d.sets.map((x, i) => `<button data-c="set" data-i="${i}" aria-pressed="${i < n}" class="${i === n ? 'now' : ''}"><i>${i < n ? '✓' : i + 1}</i>${esc(x)}</button>`).join('')}</div></div>
@@ -340,7 +341,7 @@ function gameHTML() {
     : `<p>${x.n ? `${i + 1} of ${x.n}` : `${i} so far`}</p><h2>${esc(x.ask(play, i))}</h2>${taps}${i ? '<button class="free" data-c="untap">Undo last</button>' : ''}`}</div></div>`;
 }
 function tapShot(v) { if (!play || G.over(play)) return; play.shots.push(v); setPlay(play.g, play); render(); $('#c-m')?.focus({ preventScroll: true }); }
-function drillState(c) { const id = c.k + c.at + '/' + c.level + '/' + c.bad, d = LS.get('ftg-drill', null); return d && d.id === id ? d : { id, n: 0 }; }
+function drillState(c) { const id = c.k + c.at + '/' + F.drillFor(c).name + '/' + c.bad, d = LS.get('ftg-drill', null); return d && d.id === id ? d : { id, n: 0 }; }
 async function fillThumbs() { for (const el of root.querySelectorAll('[data-th]')) { const r = list.get(el.dataset.th); if (!r) continue; const u = await thumbOf(r); if (u && el.isConnected && !el.querySelector('img')) { const im = new Image(); im.alt = ''; im.src = u; el.prepend(im); } } }
 
 function workHTML() {
