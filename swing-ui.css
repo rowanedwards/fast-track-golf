@@ -1,4 +1,5 @@
 /* Swing coach screens. Colours and type come from index.html. */
+.files{position:fixed;left:0;bottom:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 #studio{max-width:1120px;margin:0 auto;padding:14px max(3vw,12px)}
 #studio[hidden]{display:none}
 #studio h1,#studio h2,#studio h3{text-wrap:balance}
@@ -9,8 +10,6 @@
 #studio .huge{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;border-radius:16px;font:600 20px Inter,sans-serif;margin:0;cursor:pointer;border:0;color:#fff;background:var(--flag);text-align:center}
 #studio .huge.alt{background:#fff;color:#0f4a32}
 #studio .huge svg{width:34px;height:34px}
-#studio input[type=file]{position:absolute;width:1px;height:1px;opacity:0;min-height:0;padding:0;border:0}
-#studio input[type=file]:focus-visible+label,#studio label.filebtn:focus-within{outline:3px solid var(--flag);outline-offset:2px}
 #studio .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:rgba(0,0,0,.22);border-radius:12px;padding:3px;gap:2px}
 #studio .seg button{border:0;background:transparent;color:#fff;border-radius:9px;min-height:44px;padding:6px 14px;font-size:15px}
 #studio .seg button[aria-pressed=true]{background:#fff;color:#0f4a32}
@@ -134,3 +133,6 @@ body.watching #studio{padding-top:calc(10px + env(safe-area-inset-top))}
 #studio .wrapstrip .strip{flex-wrap:wrap;overflow:visible}#studio .wrapstrip .tile{width:calc(50% - 5px)}#studio .wrapstrip .tile .pic{width:100%}
 #studio .menu{list-style:none;margin:0;padding:0;display:grid;gap:10px}#studio .menu a,#studio .menu button{display:block;width:100%;text-align:left;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
 #studio .menu b{display:block;font:600 24px/1.1 "Barlow Condensed",sans-serif}
+body.watching .nav{display:none}body.watching{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#studio .say[hidden]{display:none}
+#studio .shoot+.sheet,#studio .sheet+.sheet{margin-top:14px}#studio .sheet .games{margin-top:12px}

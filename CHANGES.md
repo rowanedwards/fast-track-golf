@@ -1,3 +1,10 @@
+# 25 December 2026, fixes from the first review (Claude, at Rowan's request)
+- A clip chosen while the screen redrew was silently lost. The file pickers now live outside the redrawn screen.
+- Two devices: each swing carries `updated`, the newer copy wins, and an unsent local change is sent again.
+- Losing sight of the golfer after the strike is no longer called losing balance. Stance is judged and drawn from the same shoulder width. The meter always agrees with the verdict.
+- `sided` only changes "lead" and "trail" in front of a body part. One handedness setting, in the profile. Drill ticks start again after another miss.
+- Simpler: one game to "Play this today", pro comparison offered only once there is a clip, tab bar hidden while watching a swing, plainer practice wording.
+
 # 25 December 2026, simple enough for a junior (Claude, at Rowan's request)
 - Three tabs instead of five: Coach, Practice, More. Plan, Log, Progress and Me are unchanged, under More.
 - One thing at a time. Home shows the problem, three good swings to collect, and the next step in red. After a swing there is one problem, a green to red meter, one thing to try and one button. Numbers, other faults, corrections and deleting sit under "More about this swing"; phase, speed and skeleton buttons under "•••".

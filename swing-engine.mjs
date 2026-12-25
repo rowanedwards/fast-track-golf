@@ -1,7 +1,7 @@
 // Swing engine: finds the swing in a stream of body landmarks, names the key positions, measures it,
 // says what to improve and where to draw it, and compares two swings. Pure logic, no DOM. Runs in node.
 // A pose is an array indexed by MediaPipe Pose landmark id: P[i] = {x, y, v} in pixels.
-import { Coach, FAULTS, SETUP, BALL, features, TORSO_CM } from './coach.mjs';
+import { scaleOf, Coach, FAULTS, SETUP, BALL, features, TORSO_CM } from './coach.mjs';
 
 export const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 export const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
@@ -85,7 +85,7 @@ export function slowFactor(k) {
 
 // Where to look closely: more frames where the club moves fastest. Returns times in the clip.
 export function samplePlan(k, slow, total = 64, minStep = 1 / 60) {
-  const pre = Math.max(k.first, k.address - 0.35 * slow), end = Math.min(k.last, Math.max(k.finish, k.impact + 1.25 * slow));
+  const pre = Math.max(k.first, k.address - 0.35 * slow), end = Math.min(k.last, Math.max(k.finish, k.impact + 1.6 * slow));
   const seg = [[pre, k.address, 0.09], [k.address, k.top, 0.31], [k.top, k.impact, 0.25], [k.impact, k.impact + (k.impact - k.top) * 1.2, 0.17], [k.impact + (k.impact - k.top) * 1.2, end, 0.18]];
   const out = [];
   for (const [a, b, share] of seg) {
@@ -269,7 +269,7 @@ export function drawingFor(k, sw, an, i) {
     case 'spine_lo': case 'spine_hi': spineTo(midRange('spine')); break;
     case 'knee_lo': case 'knee_hi': out.bad = [25, 26]; out.bones = [[23, 25], [25, 27], [24, 26], [26, 28]]; out.anchor = P[L.kn]; break;
     case 'stance_lo': case 'stance_hi': {
-      const w = Math.abs(P[11].x - P[12].x) * midRange('stance') / 2, c = mid(P[27], P[28]), y = Math.max(P[27].y, P[28].y);
+      const w = scaleOf(A, an.view, fa.sh, fa.torso) * 0.8 * midRange('stance') / 2, c = mid(P[27], P[28]), y = Math.max(P[27].y, P[28].y);
       out.bad = [27, 28]; out.bones = [[25, 27], [26, 28]];
       for (const s of [-1, 1]) out.marks.push({ type: 'line', a: { x: c.x + s * w, y: y - T * 0.28 }, b: { x: c.x + s * w, y: y + T * 0.14 } });
       out.anchor = { x: c.x, y }; break;

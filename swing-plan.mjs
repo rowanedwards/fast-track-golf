@@ -50,7 +50,7 @@ export function judge(rec, k) {
   let v = an.m[g.m]; if (typeof v === 'boolean') v = +v; if (!Number.isFinite(v)) return null;
   const gap = g.max != null ? v - of(g.max, rec.club) : of(g.min, rec.club) - v; // how far outside the limit
   const clean = !an.faults.some(f => f.k === k), rnd = g.max != null ? clean ? Math.floor : Math.ceil : clean ? Math.round : Math.floor;
-  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club), off: SPAN[g.m] ? Math.max(0.04, Math.min(0.96, 0.5 + gap / SPAN[g.m] / 2)) : null };
+  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club), off: SPAN[g.m] ? Math.max(clean ? 0.04 : 0.54, Math.min(clean ? 0.46 : 0.96, 0.5 + gap / SPAN[g.m] / 2)) : null };
 }
 
 const day = t => new Date(t).toDateString();
@@ -141,6 +141,8 @@ export function diagnose(r, recent = [r], free = r.an.faults.map(f => f.k)) {
   return free.map(k => { const also = (LEADS_TO[k] || []).filter(e => sevIn(r, e) && judge(r, e)), J = R.filter(x => judge(x, k)); return { k, also, seen: J.filter(x => sevIn(x, k)).length, of: J.length, score: own(k) + 0.5 * also.reduce((t, e) => t + own(e), 0) }; }).sort((a, b) => b.score - a.score);
 }
 // Left and right are easier than lead and trail. hand: 'R' swings right-handed, so the left side leads.
-export const sided = (t, hand = 'R') => String(t).replace(/\b(lead|trail)\b/gi, w => { const o = (w.toLowerCase() === 'lead') === (hand !== 'L') ? 'left' : 'right'; return w === w.toUpperCase() ? o.toUpperCase() : w[0] === w[0].toUpperCase() ? o[0].toUpperCase() + o.slice(1) : o; });
+// Only in front of a body part, so 'this can lead to a slice' stays as it is.
+const SIDE = /\b(lead|trail)(?= (?:foot|feet|leg|hip|knee|heel|toe|ankle|arm|elbow|hand|wrist|shoulder|chest|side|pocket|back pocket|cheek|one)\b)/gi;
+export const sided = (t, hand = 'R') => String(t).replace(SIDE, w => { const o = (w.toLowerCase() === 'lead') === (hand !== 'L') ? 'left' : 'right'; return w === w.toUpperCase() ? o.toUpperCase() : w[0] === w[0].toUpperCase() ? o[0].toUpperCase() + o.slice(1) : o; });
 export const handOf = swings => { const s = swings.filter(r => r.an && r.an.sign).slice(0, 10); return s.length && s.filter(r => r.an.sign < 0).length > s.length / 2 ? 'L' : 'R'; };
 export const drillFor = cur => { const d = DRILLS[cur.k]; return d[cur.level % d.length]; };

@@ -220,8 +220,8 @@ function blocks(type){
  const p=P(),fault=p.fault||'No fault picked yet. Use this block for clean strike: ball first, then turf.',drill=p.drill||'Line on the mat (or a towel 10 cm behind the ball). Strike the ball before the line.';
  const oc=p.outside||'Pick a start line and say it out loud before each ball.',bc=p.body?'Body cue for slow reps only: '+p.body:'';
  const speed=profile.sticks&&!String(profile.injury||'').trim()?'Optional speed work after warming up, if the bay allows it and you have room to swing. Stop if it hurts.':'';
- const change={t:'Change block',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
- const transferA={t:'Transfer block',m:30,x:`New club and target every ball, 60 to 170 m. Outside cue: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
+ const change={t:'Fix it',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
+ const transferA={t:'Mix it up',m:30,x:`New club and target every ball, 60 to 170 m. Think about: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
  switch(type){
  case 'first':return[
   {t:'Set up the camera',m:5,x:'Stand the phone facing your chest, square to the target line (face on). Lens at hand height, about 3 m back, phone upright. Your whole body, both feet and the ball must be in frame. Slow motion on. Mark the tripod spot so it is the same next time.'},
@@ -237,7 +237,7 @@ function blocks(type){
  case 'approach':return[{t:'Warm up',m:10,x:'Easy wedges, building to full.'},change,transferA,
   {t:'Test: 9 to 9',m:15,x:'9 shots to 9 random distances, 60 to 170 m. Lowest total wins. Film 3 swings.',game:'nine',range:[60,170]}];
  case 'change':return[{t:'Warm up',m:10,x:'Easy wedges. '+speed},{...change,m:25},
-  {t:'Transfer block',m:20,x:`Same move with mid irons, a new target every ball. Outside cue: ${oc}`,gen:[110,170]},
+  {t:'Mix it up',m:20,x:`Same move with mid irons, a new target every ball. Think about: ${oc}`,gen:[110,170]},
   {t:'Driver test',m:15,x:'10 drivers into a 30 m fairway. Commit to a start line every ball. Film 3 swings.',game:'driver'}];
  case 'short':return[{t:'Warm up',m:5,x:'A few chips and 2 m putts.'},
   {t:'Short putts 1 to 3 m',m:20,x:'10 balls each from 1, 2 and 3 m, moving round the hole. 2 second still look at the back of the ball before every putt.'},
@@ -245,7 +245,7 @@ function blocks(type){
   {t:'Chips and pitches',m:20,x:'10 up-and-down attempts inside 50 m from different lies. Count saves.',game:'short'}];
  case 'wedges':return[{t:'Warm up',m:10,x:'Easy wedges. '+speed},
   {t:'Distance ladder',m:20,x:'40, 50, 60 … 100 m and back down. One ball each. Note carry vs target. Once a week, do one round of deliberate extremes: feet together, half swings, hit it low, hit it high.'},
-  {...transferA,x:`Random approach 40 to 130 m. Outside cue: ${oc}`,gen:[40,130]},
+  {...transferA,x:`Random approach 40 to 130 m. Think about: ${oc}`,gen:[40,130]},
   {t:'Test: 9 to 9 wedges',m:15,x:'9 shots to 9 random distances, 40 to 100 m. Lowest total wins. Film 3 swings.',game:'nine',range:[40,100]}];
  case 'play':return[{t:'Play 18',m:150,x:'Full routine every shot. Pick targets from your own dispersion: aim at the fat side when the miss brings trouble. Avoid doubles.',game:'round'}];
  }return[]}
@@ -343,7 +343,7 @@ function vToday(){
  return `${needProfile?`<div class="card"><h3>First, tell the coach about you</h3><p>Handicap or usual score, height and any injuries change what we work on.</p><div class="btns"><a class="btn" href="#profile" style="text-decoration:none">Fill in my details</a></div></div>`:''}
  <div class="card hero"><span class="pill">${fmtD(today())}${type===sug?' · suggested':''}</span>
  <h1 style="margin:10px 0 4px">${esc(T.name)}</h1><p class="mute">${esc(T.sub)} · about ${T.min} min</p>
- ${p.fault&&type!=='baseline'?`<div class="prio" style="margin-top:12px;border-color:#fff"><small>Current priority</small><p style="font-weight:600;margin:2px 0">${esc(p.fault)}</p><p>Outside cue: ${esc(p.outside||'–')}</p></div>`:''}
+ ${p.fault&&type!=='baseline'?`<div class="prio" style="margin-top:12px;border-color:#fff"><small>What you are fixing</small><p style="font-weight:600;margin:2px 0">${esc(p.fault)}</p><p>Think about: ${esc(p.outside||'–')}</p></div>`:''}
  ${type==='baseline'&&b?`<p class="note" style="color:var(--ink)">Retest: compare against ${fmtD(b.date)}.</p>`:''}
  <div class="btns">${live&&live.type===type?`<button class="pri" data-act="finish">Finish and log</button>`:`<button class="pri" data-act="start" data-t="${type}">${draft?'Review unfinished session':'Start session'}</button>`}</div></div>
  ${draft&&(!live||live.type!==type)?`<p class="note">You have an unfinished ${esc(TYPES[draft.type]?.name||'session')} from ${fmtD(draft.date)}. Save it in Log before starting another.</p>`:''}
@@ -355,7 +355,7 @@ function vToday(){
   ${live&&live.type===type&&x.game?gameHTML(x):''}
   ${live&&live.type===type?`<div class="btns"><button class="sm" data-act="timer" data-i="${i}" data-m="${x.m}"><span class="timer" id="tm-${i}" style="font-size:18px">${timers[i]?'Stop':'Timer '+x.m+':00'}</span></button><button class="sm" data-act="doneb" data-i="${i}">${doneB[i]?'Undo':'Done'}</button></div>`:''}
  </div>`).join('')}
- ${!(live&&live.type===type)?'<p class="mute">Start the session to unlock scoring and timers.</p>':''}</div>
+ ${!(live&&live.type===type)?'<p class="mute">Tap Start session to keep score.</p>':''}</div>
  ${retest!=null&&type!=='baseline'?`<p class="mute">Next retest ${retest>0?'in '+retest+' days':'is due now'}. Every 4 weeks we repeat the baseline to see what moved.</p>`:''}
  <div class="card"><h2>More tools</h2><div class="btns"><a class="btn" style="text-decoration:none" href="#practice">Five-shot practice</a><a class="btn" style="text-decoration:none" href="#swing">Setup photo and frames</a></div></div>`}
 
@@ -888,7 +888,7 @@ function vProfile(){
  <label><input type="checkbox" style="width:auto;min-height:0" data-pf="bayExport" ${profile.bayExport?'checked':''}> Shot data can be exported</label>
  <label><input type="checkbox" style="width:auto;min-height:0" data-pf="sticks" ${profile.sticks?'checked':''}> I have speed sticks</label>
  <div class="btns"><button class="go" data-act="saveprof">Save</button></div></div>
- <div class="card"><h2>Current priority</h2><p class="mute">One fault at a time. The coach fills this in, and you can edit it.</p>
+ <div class="card"><h2>What you are fixing</h2><p class="mute">One fault at a time. The coach fills this in, and you can edit it.</p>
  ${[['fault','The fault'],['drill','Drill'],['outside','Outside cue'],['body','Body cue (slow reps only)']].map(([k,l])=>`<label for="q-${k}">${l}</label><input id="q-${k}" data-qf="${k}" value="${esc(priorityForm[k]??p[k]??'')}">`).join('')}
  ${p.since?`<p class="mute">Since ${fmtD(p.since)}</p>`:''}<div class="btns"><button class="go" data-act="saveprio">Save priority</button></div></div>
  <div class="card"><h2>Plan</h2><p>The full research and reasoning behind this app: <a href="https://claude.ai/artifact/2rXdAy6AczLFq2ptzweJvK">Rowan's fast-track golf plan</a>.</p></div>`}
@@ -1225,6 +1225,7 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
 /* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
 window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,ready:()=>profileReady||!window.claude?.use,
  sessions:()=>sessions,addRound:r=>saveSession({id:uid(),date:today(),units:unitsFor(),type:'play',feel:'',shots:[],swing:[],games:{round:{kind:'round',...r}},done:{}}),
+ setHand:async h=>{profile.hand=h;localProfileEdits.add('hand');await saveProfile()},
  setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);

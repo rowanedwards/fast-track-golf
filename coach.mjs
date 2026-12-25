@@ -14,6 +14,12 @@ const angAt = (a, b, c) => {
 const tiltV = (lo, hi) => Math.atan2(Math.abs(hi.x - lo.x), lo.y - hi.y) * 180 / Math.PI;
 const mean = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
 
+// The size of the golfer. Face on, the torso looks short when the golfer bends over, so use shoulder to ankle height instead: 2.8 torsos on tour players.
+export function scaleOf(P, view, sh, torso) {
+  const an = view === 'face' && seen(P, 27, 28) ? ((P[27].y + P[28].y) / 2 - sh.y) / 2.8 : 0;
+  return an > torso * 0.75 && an < torso * 1.8 ? an : torso;
+}
+
 export function features(P, loose = false) {
   if (!P || !seen(P, 11, 12, 23, 24)) return null;
   const sh = mid(P[11], P[12]), hp = mid(P[23], P[24]), torso = dist(sh, hp);
@@ -178,9 +184,7 @@ export class Coach {
   }
 
   analyse(s) {
-    // Face on, the torso looks short when the golfer bends over, so scale by shoulder to ankle height instead: 2.8 torsos on tour players.
-    const an = s.addr.view === 'face' && seen(s.addr.P, 27, 28) ? ((s.addr.P[27].y + s.addr.P[28].y) / 2 - s.addr.sh.y) / 2.8 : 0;
-    const a = s.addr, T = an > a.torso * 0.75 && an < a.torso * 1.8 ? an : a.torso, top = s.top, imp = s.impact, view = a.view, club = this.club;
+    const a = s.addr, T = scaleOf(s.addr.P, s.addr.view, s.addr.sh, s.addr.torso), top = s.top, imp = s.impact, view = a.view, club = this.club;
     const backDir = Math.sign(top.f.hands.x - a.hands.x) || 1, tg = -backDir; // tg: image direction of the target
     const near = (fr, n = 1) => { const i = s.frames.indexOf(fr); return s.frames.slice(Math.max(0, i - n), i + n + 1).filter(x => x.f); };
     const avgPt = (frs, key) => { const v = frs.map(x => x.f[key]).filter(Boolean); return v.length ? { x: mean(v.map(p => p.x)), y: mean(v.map(p => p.y)) } : null; };
@@ -239,8 +243,8 @@ export class Coach {
       const hx = late.map(x => x.f.hands.x), hy = late.map(x => x.f.hands.y), px = late.map(x => x.f.hp.x);
       const range = v => Math.max(...v) - Math.min(...v);
       m.finishHeld = Math.hypot(range(hx), range(hy)) / T < 0.35 && range(px) / T < 0.15 && (a.hands.y - mean(hy)) / T > 0.5;
-    } else m.finishHeld = false;
-    if (!m.finishHeld) add('finish', 0.8);
+      if (!m.finishHeld) add('finish', 0.8);
+    } // too few frames to tell: leave it unmeasured, never call it a fault
 
     const su = setupCheck(a.P, view, club, T);
     Object.assign(m, su.m);

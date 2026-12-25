@@ -46,7 +46,7 @@ async function keepSwing(sw, more) {
   const all = [...blobs, th]; for (let i = 0; i < all.length; i++) await local('img', 'readwrite', s => s.put(all[i], rec.id + '/' + (i < blobs.length ? i : 'th')));
   await local('rec', 'readwrite', s => s.put(rec)); push(rec, blobs, th); return rec;
 }
-async function touch(rec) { await local('rec', 'readwrite', s => s.put(rec)); if (db && rec.synced) queue(rec.id, () => db.collection(rec.col).doc(rec.id).set(cloud(rec))); }
+async function touch(rec, at = Date.now()) { rec.updated = at; await local('rec', 'readwrite', s => s.put(rec)); if (db && rec.synced) queue(rec.id, () => db.collection(rec.col).doc(rec.id).set(cloud(rec))); }
 const cloud = r => { const c = clean(r); delete c.synced; delete c.id; delete c.col; return c; };
 const lanes = new Map(); function queue(id, fn) { const p = (lanes.get(id) || Promise.resolve()).then(fn).catch(e => console.warn('cloud save', e)); lanes.set(id, p); return p; }
 function push(rec, blobs, th) {
@@ -79,6 +79,7 @@ async function load(rec) {
 }
 const mine = () => [...list.values()].filter(r => r.col === 'swings').sort((a, b) => b.at - a.at);
 const proClips = name => name === BEST ? mine().filter(r => r.best) : [...list.values()].filter(r => r.col === 'pros' && r.name === name).sort((a, b) => b.at - a.at);
+const anyPro = () => [...list.values()].some(r => r.col === 'pros' || r.best);
 const proNames = () => [...new Set([...(mine().some(r => r.best) ? [BEST] : []), ...[...list.values()].filter(r => r.col === 'pros').map(r => r.name), ...PROS.map(p => p.name)])];
 
 /* ---------- the fix loop: one problem at a time, worked out from the saved swings (swing-plan.mjs) ---------- */
@@ -125,7 +126,7 @@ class Player {
   active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => Math.abs(spotOf(p, this.me.keys) - i) <= 2) || null; }
   draw() {
     const { cv, g, me, pro } = this; if (!cv || !me || !cv.isConnected) return;
-    const W = cv.parentElement.clientWidth, side = pro && ui.mode !== 'ghost', pw = side ? (W - 4) / 2 : W, maxH = Math.max(300, innerWidth < 860 ? innerHeight * 0.5 : Math.min(innerHeight - 370, 760));
+    const W = cv.parentElement.clientWidth, side = pro && ui.mode !== 'ghost', pw = side ? (W - 4) / 2 : W, maxH = Math.max(300, innerWidth < 860 ? innerHeight * 0.44 : Math.min(innerHeight - 370, 760));
     const H = Math.round(Math.min(maxH, pw * me.h / me.w)), d = Math.min(2.5, devicePixelRatio || 1);
     if (!W) return;
     if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); cv.style.height = H + 'px'; }
@@ -183,7 +184,10 @@ const ui = { screen: 'home', id: null, proId: null, proName: null, mode: 'side',
 const show = (screen, more = {}) => { if (screen !== 'live') stopLive(); Object.assign(ui, { screen }, more); player.playing = false; document.body.classList.toggle('watching', !Object.values(SCREENS).includes(screen)); render(); scrollTo(0, 0); };
 const pill = (r) => esc((r.club ? CLUBS[r.club] + ' · ' : '') + (r.view ? VIEWN[r.view] : 'No tracking'));
 const when = t => { const d = new Date(t), n = new Date(), same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
-const fileBtn = (id, label, cls, extra = '') => `<label class="${cls} filebtn" for="${id}">${label}<input type="file" id="${id}" accept="video/*" ${extra}></label>`;
+// The file inputs live outside #studio and are never redrawn. The camera stays open for a while, and if the screen refreshed
+// underneath it an input inside the screen would be thrown away and the clip lost with it.
+const files = document.createElement('div'); files.className = 'files'; files.innerHTML = '<input type="file" id="c-film" accept="video/*" capture="environment" tabindex="-1" aria-hidden="true"><input type="file" id="c-up" accept="video/*" tabindex="-1" aria-hidden="true"><input type="file" id="c-pro" accept="video/*" tabindex="-1" aria-hidden="true">'; document.body.append(files);
+const fileBtn = (id, label, cls) => `<button type="button" class="${cls}" data-c="file" data-for="${id}">${label}</button>`;
 function topFault(r) { const f = r.an && r.an.faults[0]; return f ? E.FAULT_NAMES[f.k] : r.tracked ? 'Clean' : 'Replay only'; }
 
 const SCREENS = { coach: 'home', play: 'games', more: 'more' }; // the first screen of each tab
@@ -196,22 +200,22 @@ function homeHTML() {
    <h2>${c ? ready ? 'Now film a swing' : 'Then film a swing' : 'Film your swing'}</h2>${S.length ? '' : PHONE}
    ${c && c.view === 'face' ? '' : `<p>${c ? ANGLE.dtl : ANGLE.face}</p>`}
    <div class="seg" role="group" aria-label="Club">${Object.entries(CLUBS).map(([k, l]) => `<button data-c="club" data-v="${k}" aria-pressed="${cfg.club === k}">${l}</button>`).join('')}</div>
-   ${fileBtn('c-film', ICON.film + 'Film', 'huge wide', 'capture="environment"')}${fileBtn('c-up', 'Use a video I already have', 'free')}<p id="c-live" role="status" hidden></p>
+   ${fileBtn('c-film', ICON.film + 'Film', 'huge wide')}${fileBtn('c-up', 'Use a video from my phone', 'free')}<p>Slo-mo works best. Film it in your Camera app, then use the button above.</p><p id="c-live" role="status" hidden></p>
   </div></div>
-  <div>${S.length ? `<section><h2>Your swings</h2><div class="strip">${S.slice(0, 40).map(r => tile(r, tagOf(r, pl), when(r.at), 'open')).join('')}</div>${S.some(r => r.tracked) ? '<button class="full" data-c="pros">Compare me with a pro</button>' : ''}</section>` : ''}${doneHTML(pl)}</div></div>`;
+  <div>${S.length ? `<section><h2>Your swings</h2><div class="strip">${S.slice(0, 40).map(r => tile(r, tagOf(r, pl), when(r.at), 'open')).join('')}</div>${S.some(r => r.tracked) && anyPro() ? '<button class="full" data-c="pros">Compare me with a pro</button>' : ''}</section>` : ''}${doneHTML(pl)}</div></div>`;
 }
 const gamesHTML = () => `<div class="home"><div>${scratchHTML()}</div></div>`;
 const prosHTML = () => `<div class="drill"><div><button class="sm" data-c="home">Back</button><h2>Pick a pro</h2><p>See your swing and theirs side by side.</p></div><div class="wrapstrip">${proStrip()}</div><button class="full" data-c="addpro">Add another player</button></div>`;
 function moreHTML() {
   const row = (href, t, s) => `<li><a href="${href}"><b>${t}</b><small>${s}</small></a></li>`, h = hand();
-  return `<div class="drill"><ul class="menu">${row('#today', 'Practice sessions', 'A full session to follow, step by step')}${row('#log', 'My sessions', 'Write one up, or look back')}${row('#progress', 'My results', 'Charts of how you are going')}${row('#profile', 'About me', 'Handicap, height and injuries')}<li><button data-c="live"><b>Hands-free</b><small>The phone watches you and talks. Needs Safari or Chrome</small></button></li></ul>
+  return `<div class="drill"><ul class="menu">${row('#today', 'Practice sessions', 'A full session to follow, step by step')}${row('#log', 'My sessions', 'Write one up, or look back')}${row('#progress', 'My results', 'Charts of how you are going')}${row('#profile', 'About me', 'Handicap, height and injuries')}<li><button data-c="pros"><b>Compare with a pro</b><small>Add a pro\'s swing once, then see yours beside it</small></button></li><li><button data-c="live"><b>Hands-free</b><small>The phone watches you and talks. Needs Safari or Chrome</small></button></li></ul>
   <div class="sheet"><h3>Which way do you swing?</h3><div class="btns">${[['R', 'Right-handed'], ['L', 'Left-handed']].map(([k, l]) => `<button data-c="hand" data-v="${k}" aria-pressed="${h === k}" class="${h === k ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>`;
 }
 const tile = (r, tag, sub, act, on) => `<button class="tile ${on ? 'on' : ''}" data-c="${act}" data-id="${esc(r.id)}"><span class="pic" data-th="${esc(r.id)}"><span class="tag">${esc(tag)}</span></span><small>${esc(sub)}</small></button>`;
 function proStrip() {
   return `<div class="strip">${proNames().map(n => { const c = proClips(n), views = [...new Set(c.map(x => VIEWN[x.view]))]; return `<button class="tile ${ui.proName === n && ui.screen === 'swing' ? 'on' : ''}" data-c="pro" data-n="${esc(n)}"><span class="pic" ${c[0] ? `data-th="${esc(c[0].id)}"` : ''}>${c[0] ? '' : `<span class="ini">${esc(n.split(' ').map(x => x[0]).join(''))}</span>`}<span class="tag">${c[0] ? 'Compare' : 'Add clip'}</span></span>${esc(n)}<small>${esc(views.join(', ') || 'No clip yet')}</small></button>`; }).join('')}</div>`;
 }
-const ANGLE = { face: 'Stand the phone in front of you. Get your whole body and the ball in the picture. Use slo-mo if you can.', dtl: 'Stand the phone behind you, pointing where you are aiming.' };
+const ANGLE = { face: 'Stand the phone in front of you. Get your whole body and the ball in the picture.', dtl: 'Stand the phone behind you, pointing where you are aiming.' };
 const low = k => E.FAULT_NAMES[k].toLowerCase();
 function tagOf(r, pl) { const n = pl.notes[r.id]; if (!n || !n.k || n.kind === 'blind') return topFault(r); return n.kind === 'clean' || n.kind === 'fixed' ? n.kind === 'fixed' ? '✓ Fixed' : '✓ Clean' : E.FAULT_NAMES[n.k]; }
 // three good swings fills the row
@@ -236,14 +240,16 @@ function drillHTML() {
   ${d.video ? videoLink(d.video, d.video.same ? 'Watch this drill' : 'A coach on this problem') : ''}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="feel"><b>The feel:</b> ${esc(d.feel)}.</p>
   ${d.tip ? `<p class="mute">${esc(d.tip)}</p>` : ''}</div>
   <div class="sheet"><h3>Tap each one when you have done it</h3><div class="sets">${d.sets.map((x, i) => `<button data-c="set" data-i="${i}" aria-pressed="${i < n}" class="${i === n ? 'now' : ''}"><i>${i < n ? '✓' : i + 1}</i>${esc(x)}</button>`).join('')}</div></div>
-  <div class="shoot ${all ? '' : 'later'}" id="c-check"><h2>${all ? 'Now film a swing' : 'Then film a swing'}</h2>${fileBtn('c-film', ICON.film + 'Film', 'huge wide', 'capture="environment"')}${fileBtn('c-up', 'Use a video I already have', 'free')}</div>
-  <button class="quiet" data-c="skip">Leave this one for now</button></div>`;
+  <div class="shoot ${all ? '' : 'later'}" id="c-check"><h2>${all ? 'Now film a swing' : 'Then film a swing'}</h2>${fileBtn('c-film', ICON.film + 'Film', 'huge wide')}${fileBtn('c-up', 'Use a video from my phone', 'free')}</div>
+  <button class="quiet" data-c="skip">Hide this for 2 weeks</button></div>`;
 }
+const gameBtn = (k, cls = '') => { const x = G.GAMES[k], b = G.best(plays, k), on = open[k] && open[k].shots.length; return `<button class="${cls}" data-c="game" data-g="${k}"><b>${esc(x.name)}</b><small>${esc(x.where)}</small><em>${on ? 'Carry on' : b == null ? 'Not played yet' : 'Best: ' + esc(G.scoreText(k, b))}</em></button>`; };
+// One game to play, picked from where he is furthest from scratch. The rest wait underneath.
 function scratchHTML() {
-  const g = G.gap(host.sessions(), plays), w = g[0], S = w && G.STATS[w.k];
-  return `<section><div class="hd"><h2>Your gap to scratch</h2>${g.length ? '<button class="sm" data-c="gap">See it all</button>' : ''}</div>
-   ${!w ? '<div class="empty"><p>Add a round, or play Random nine below, and I will show where you are furthest from scratch.</p><button data-c="gap">Add a round</button></div>' : w.raw >= 1 ? '<p>Everything measured so far is at scratch level. Keep adding rounds.</p>' : `<div class="sheet"><p>Furthest away: <b>${esc(S.name[0].toLowerCase() + S.name.slice(1))}</b>. You: ${esc(S.say(w.v))}. Scratch: ${esc(S.say(S.scratch))}.</p>${workOn(S)}</div>`}</section>
-  <section><div class="hd"><h2>Practice games</h2></div><div class="games">${Object.entries(G.GAMES).map(([k, x]) => { const b = G.best(plays, k), on = open[k] && open[k].shots.length; return `<button data-c="game" data-g="${k}"><b>${esc(x.name)}</b><small>${esc(x.where)}</small><em>${on ? 'Carry on' : b == null ? 'Not played yet' : 'Best: ' + esc(G.scoreText(k, b))}</em></button>`; }).join('')}</div></section>`;
+  const g = G.gap(host.sessions(), plays), w = g[0], S = w && w.raw < 1 && G.STATS[w.k], today = S && S.game || 'nine', X = G.GAMES[today];
+  return `<div class="shoot"><p>Play this today</p><h2>${esc(X.name)}</h2><p>${esc(X.how)}</p><button class="huge wide" data-c="game" data-g="${today}">${open[today] && open[today].shots.length ? 'Carry on' : 'Play'}</button></div>
+  <details class="sheet"><summary>More games</summary><div class="games">${Object.keys(G.GAMES).filter(k => k !== today).map(k => gameBtn(k)).join('')}</div></details>
+  <div class="sheet"><h2>Your gap to scratch</h2><p>${S ? `Furthest away: <b>${esc(S.name[0].toLowerCase() + S.name.slice(1))}</b>. You: ${esc(S.say(w.v))}. Scratch: ${esc(S.say(S.scratch))}.` : g.length ? 'Everything measured so far is at scratch level.' : 'Tell me about a round and I will show you what to work on.'}</p>${S && S.video ? videoLink(S.video, 'Cut out doubles: course strategy') : ''}<button class="full" data-c="gap">${g.length ? 'See it all or add a round' : 'Add a round'}</button></div>`;
 }
 const workOn = S => S.game ? `<button class="pri" data-c="game" data-g="${S.game}">Play ${esc(G.GAMES[S.game].name)}</button>` : videoLink(S.video, 'Cut out doubles: course strategy');
 const RF = [['par', 'Par (36 or 72)'], ['gir', 'Greens hit'], ['ud', 'Up and downs'], ['tp', 'Three-putts'], ['dbl', 'Doubles or worse']];
@@ -264,7 +270,7 @@ function gameHTML() {
     : `<p>${x.n ? `${i + 1} of ${x.n}` : `${i} so far`}</p><h2>${esc(x.ask(play, i))}</h2>${taps}${i ? '<button class="free" data-c="untap">Undo last</button>' : ''}`}</div></div>`;
 }
 function tapShot(v) { if (!play || G.over(play)) return; play.shots.push(v); setPlay(play.g, play); render(); $('#c-m')?.focus({ preventScroll: true }); }
-function drillState(c) { const id = c.k + c.at + '/' + c.level, d = LS.get('ftg-drill', null); return d && d.id === id ? d : { id, n: 0 }; }
+function drillState(c) { const id = c.k + c.at + '/' + c.level + '/' + c.bad, d = LS.get('ftg-drill', null); return d && d.id === id ? d : { id, n: 0 }; }
 async function fillThumbs() { for (const el of root.querySelectorAll('[data-th]')) { const r = list.get(el.dataset.th); if (!r) continue; const u = await thumbOf(r); if (u && el.isConnected && !el.querySelector('img')) { const im = new Image(); im.alt = ''; im.src = u; el.prepend(im); } } }
 
 function workHTML() {
@@ -286,13 +292,13 @@ function screenHTML(rec, pro) {
 // One thing after each swing: what is wrong, what to try, one button. Everything else waits under "More about this swing".
 function fixHTML(rec) {
   const ai = rec.ai, pl = plan(), note = pl.notes[rec.id], c = pl.cur;
-  const wait = ui.asking === rec.id ? '<p class="mute" role="status">Taking a closer look…</p>' : '', next = fileBtn('c-film', ICON.film + 'Film the next one', 'btn pri full', 'capture="environment"');
+  const wait = ui.asking === rec.id ? '<p class="mute" role="status">Taking a closer look…</p>' : '', next = fileBtn('c-film', ICON.film + 'Film the next one', 'btn pri full');
   const aiCard = foot => `<div class="fix"><small>Try this</small><h2>${esc(ai.fix)}</h2><p>${esc(ai.why)}</p>${ai.feel ? `<p class="cue">${esc(ai.feel)}</p>` : ''}${foot}${next}</div>`;
   if (!rec.tracked) return ai?.fix ? aiCard('') : `<div class="fix"><h2>Replay only</h2><p>I could not find your body in this one.</p>${rec.why ? `<small>${esc(rec.why)}</small>` : ''}${wait}${next}</div>`;
   const good = ai?.good ? `<p class="well"><b>You did well:</b> ${esc(ai.good)}</p>` : '';
   if (!note || note.kind === 'none') return ai?.fix && !ai.fault ? aiCard(good) : `<div class="fix good"><h2>Great swing</h2><p>I checked everything I can see and found nothing big to fix.</p>${good}${wait}${next}</div>`;
   const prob = (k, small, t, extra = '') => { const own = ai && ai.fault === k, now = c && c.k === k;
-    return `<div class="fix"><small>${small}</small><h2>${esc(E.FAULT_NAMES[k])}</h2>${meterHTML(t)}<p>${esc(own && ai.why || E.FAULTS[k].what + ' ' + F.COST[k])}</p><p class="cue">${esc(own && ai.feel || E.FAULTS[k].cue)}</p>${extra}${good}${now ? stubborn(c) : ''}${now ? '<button class="pri full" data-c="drill">Show me how to fix it</button>' : next}${ui.points.some(p => p.main) ? '<button class="quiet" data-c="showfix">Show me on the video</button>' : ''}${wait}</div>`; };
+    return `<div class="fix"><small>${small}</small><h2>${esc(E.FAULT_NAMES[k])}</h2>${meterHTML(t)}<p>${esc(own && ai.why || E.FAULTS[k].what + ' ' + F.COST[k])}</p><p class="cue">${esc(own && ai.feel || E.FAULTS[k].cue)}</p>${extra}${now ? stubborn(c) : ''}${now ? '<button class="pri full" data-c="drill">Show me how to fix it</button>' : next}${ui.points.some(p => p.main) ? '<button class="quiet" data-c="showfix">Show me on the video</button>' : ''}${good}${wait}</div>`; };
   const k = note.k, t = note.try;
   if (note.kind === 'new') return prob(k, 'Fix this first', t);
   if (note.kind === 'back') return prob(k, 'This one came back', t);
@@ -315,7 +321,7 @@ function swingHTML() {
   const M = rec.an ? E.measures(rec.an, rec.club) : [], extra = ui.points.map((p, i) => [p, i]).filter(([p]) => !p.main), cur = plan().cur, other = rec.an ? rec.an.faults.map(f => f.k).filter(k => k !== cur?.k && F.judge(rec, k)) : [];
   for (const m of M) { const j = F.judge(rec, m.k); if (j) Object.assign(m, { text: j.text, aim: j.aim, ok: j.clean }); }
   return `<div class="watch">${screenHTML(rec)}<div class="side">${fixHTML(rec)}
-  ${rec.tracked ? '<button class="full" data-c="pros">Compare me with a pro</button>' : ''}
+  ${rec.tracked && anyPro() ? '<button class="full" data-c="pros">Compare me with a pro</button>' : ''}
   <details class="sheet"><summary>More about this swing</summary>
   ${whyHTML(rec)}
   ${extra.length ? `<h3>Other things I saw</h3><ul class="pts">${extra.map(([p, i]) => pointRow(p, i)).join('')}</ul>` : ''}
@@ -346,7 +352,7 @@ function addHTML() {
   <div class="btns">${fileBtn('c-pro', 'Choose the video', 'btn pri')}<button data-c="${ui.id && ui.me ? 'solo' : 'home'}">Not now</button></div>
   <p class="mute">A clip from the front works best, because that is how you film yours.</p><p id="c-perr" role="alert" class="warn"></p></div>`;
 }
-const hand = () => cfg.hand || F.handOf(mine()), words2 = t => F.sided(t, hand());
+const hand = () => { const h = host.profile().hand; return h ? h === 'Left-handed' ? 'L' : 'R' : F.handOf(mine()); }, words2 = t => F.sided(t, hand());
 function render() {
   if (!SCREENS[host.view()]) { root.hidden = true; player.playing = false; return; } root.hidden = false;
   const s = ui.screen; if (s === 'live') return;
@@ -363,7 +369,7 @@ player.moved = act => {
   const i = Math.round(player.pos), k = player.me.keys, ph = player.me.tracked ? E.PHASES.find(p => Math.abs(k[p] - i) <= 1) : null;
   root.querySelectorAll('.phases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ph));
   root.querySelectorAll('.pts button').forEach(b => b.setAttribute('aria-pressed', ui.points[b.dataset.i] === act));
-  const el = $('#c-say'); if (!el) return; const h = words2(act ? `<b>${esc(act.title)}</b>${esc(ui.pro ? 'You: ' + act.meText + '. ' + ui.proName + ': ' + act.proText + '.' : act.text)}` : `<b>${ph ? E.PHASE_NAMES[ph] : player.me.tracked && ui.points.length ? 'Red dots mark what to look at' : 'Slide the bar to see your swing'}</b>`);
+  const el = $('#c-say'); if (!el) return; el.hidden = !ui.pro && !(player.focus && !player.focus.main); if (el.hidden) return; const h = words2(act ? `<b>${esc(act.title)}</b>${esc(ui.pro ? 'You: ' + act.meText + '. ' + ui.proName + ': ' + act.proText + '.' : act.text)}` : `<b>${ph ? E.PHASE_NAMES[ph] : player.me.tracked && ui.points.length ? 'Red dots mark what to look at' : 'Slide the bar to see your swing'}</b>`);
   if (h !== lastSay || el.innerHTML === '') { el.innerHTML = h; lastSay = h; } el.classList.toggle('bad', !!act && !ui.pro);
 };
 
@@ -437,9 +443,9 @@ ${task}
 His plan priority: ${JSON.stringify(host.profile().priority || null)}. Handicap ${JSON.stringify(host.profile().handicap ?? null)}, injuries ${JSON.stringify(host.profile().injury || 'none given')}.
 Points are extra things you can see in a picture that the measurements missed. At most 2, and none if you are not sure.
 Look for the root cause, not the symptom. Write every text for a ten year old who has just started golf: short sentences, left and right instead of lead and trail, and no golf jargon.
-Reply with ONLY JSON: {"fix":"the one change, max 9 words","fault":"id of the flagged fault it matches, or null","why":"one plain sentence on what you saw and what it does to the ball","feel":"one thing to think about over the ball, max 10 words","drill":"one rehearsal before the next ball, max 20 words","good":"one real strength, max 12 words","points":[{"phase":"address|takeaway|top|delivery|impact|finish","part":"${Object.keys(PARTS).join('|')}","title":"max 5 words","text":"what is wrong and what better looks like, max 20 words"}]}`, { images: imgs, modelTier: 'default', cache: false });
+Reply with ONLY JSON: {"fix":"the one change, max 9 words","fault":"id of the flagged fault it matches, or null","why":"one plain sentence, max 18 words, on what you saw and what it does to the ball","feel":"one thing to think about over the ball, max 10 words","drill":"one rehearsal before the next ball, max 20 words","good":"one real strength, max 12 words","points":[{"phase":"address|takeaway|top|delivery|impact|finish","part":"${Object.keys(PARTS).join('|')}","title":"max 5 words","text":"what is wrong and what better looks like, max 20 words"}]}`, { images: imgs, modelTier: 'default', cache: false });
     const ai = { fix: words(a?.fix, 120), fault: rec.an?.faults.some(f => f.k === a?.fault) ? a.fault : null, why: words(a?.why, 300), feel: words(a?.feel, 160), drill: words(a?.drill, 240), good: words(a?.good, 160), points: (Array.isArray(a?.points) ? a.points : []).filter(p => p && E.PHASES.includes(p.phase) && Object.hasOwn(PARTS, p.part) && words(p.title, 60) && words(p.text, 200)).slice(0, 2).map(p => ({ phase: p.phase, part: p.part, title: words(p.title, 60), text: words(p.text, 200) })) };
-    if (!ai.fix) throw new Error('empty answer');
+    if (!ai.fix && !(ai.good && note && ['clean', 'blind', 'none'].includes(note.kind))) throw new Error('empty answer');
     if (fresh && ai.fault !== fresh && (ui.id !== rec.id || ui.screen !== 'swing' || acts.some(x => x.at > rec.at) || mine()[0].id !== rec.id)) ai.fault = null; // he has already started on it: do not swap the problem under him
     if (note && ['clean', 'blind'].includes(note.kind)) ai.fault = ai.fix = null; else if (note?.kind === 'still' && ai.fault !== note.k) ai.fault = null;
     rec.ai = ai; touch(rec); planPriority();
@@ -517,7 +523,11 @@ const ACT = {
   ask: () => askCoach(list.get(ui.id), ui.me), askcmp: askCompare,
   prio: async () => { const c = plan().cur; if (!c) return; await host.setPriority(asPriority(c)); host.toast('Your plan is on it too'); renderSide(); },
   drill: () => { stopLive(true); show('drill'); }, set: b => { const c = plan().cur; if (!c) return ACT.home(); const i = +b.dataset.i, s = drillState(c), was = s.n, d = F.drillFor(c); s.n = i < s.n ? i : i + 1; LS.set('ftg-drill', s); if (was < d.sets.length && s.n === d.sets.length && !s.told) { s.told = true; LS.set('ftg-drill', s); act('drill', c.k); } render(); if (s.n === d.sets.length) $('#c-check').scrollIntoView({ behavior: calmly(), block: 'center' }); },
-  gap: () => show('gap'), pros: () => show('pros'), tools: () => { cfg.tools = !cfg.tools; saveCfg(); $('.tools').hidden = !cfg.tools; root.querySelector('[data-c=tools]').setAttribute('aria-expanded', cfg.tools); player.draw(); }, hand: b => { cfg.hand = b.dataset.v; saveCfg(); planPriority(); render(); }, game: b => { const g = b.dataset.g; setPlay(g, open[g] || G.start(g)); show('game'); }, tap: b => tapShot(+b.dataset.v),
+  file: b => {
+    if (b.dataset.for === 'c-pro') { ui.addPick = (ui.addName || $('#c-name')?.value || '').trim().slice(0, 40); if (!ui.addPick) { $('#c-perr').textContent = 'Type the name first, then choose the video.'; $('#c-name').focus(); return; } }
+    const t = files.querySelector('#' + b.dataset.for); t.value = ''; t.click(); // cleared first, so the same clip can be picked twice
+  },
+  gap: () => show('gap'), pros: () => show('pros'), tools: () => { cfg.tools = !cfg.tools; saveCfg(); $('.tools').hidden = !cfg.tools; root.querySelector('[data-c=tools]').setAttribute('aria-expanded', cfg.tools); player.draw(); }, hand: async b => { await host.setHand(b.dataset.v === 'L' ? 'Left-handed' : 'Right-handed'); planPriority(); render(); }, game: b => { const g = b.dataset.g; setPlay(g, open[g] || G.start(g)); show('game'); }, tap: b => tapShot(+b.dataset.v),
   untap: () => { if (play) { play.shots.pop(); setPlay(play.g, play); render(); } },
   keep: () => { if (!play || !G.over(play)) return; const g = play.g; joinPlays([{ ...play, at: Date.now() }]); setPlay(g, null); syncPlays(); ACT.home(); host.toast('Saved. ' + G.GAMES[g].name + ' best: ' + G.scoreText(g, G.best(plays, g))); },
   skip: () => { const c = plan().cur; if (c) act('skip', c.k); const n = plan().cur; ACT.home(); host.toast(n ? 'Next: ' + low(n.k) : 'Put aside. Film a swing and I will find the next one.'); },
@@ -547,9 +557,10 @@ root.addEventListener('submit', async e => {
 });
 root.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) Promise.resolve(ACT[b.dataset.c]?.(b)).catch(err => { console.error(err); host.toast(err.message || 'Something went wrong'); }); else if (e.target.id === 'c-cv' && ui.screen === 'swing') ACT.play(); });
 root.addEventListener('input', e => { if (e.target.id === 'c-pos') { player.playing = false; player.focus = null; player.pos = +e.target.value; player.draw(); paintCtl(); } });
-root.addEventListener('change', e => {
-  const t = e.target, f = t.type === 'file' && t.files[0]; if (!f) return;
-  if (t.id === 'c-pro') { const n = (ui.addName || $('#c-name')?.value || '').trim().slice(0, 40); if (!n) { t.value = ''; $('#c-perr').textContent = 'Type the name first, then choose the video.'; $('#c-name').focus(); return; } take(f, { pro: n }); } else { stopLive(true); take(f); }
+files.addEventListener('change', e => {
+  const t = e.target, f = t.files && t.files[0]; if (!f) return;
+  if (host.view() !== 'coach') location.hash = 'coach';
+  if (t.id === 'c-pro') take(f, { pro: ui.addPick }); else { stopLive(true); take(f); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) player.play(false); });
 window.addEventListener('ftg:data', () => { if (Object.values(SCREENS).includes(ui.screen) && SCREENS[host.view()] && !root.contains(document.activeElement)) render(); });
@@ -571,7 +582,9 @@ window.addEventListener('ftg:view', () => {
   if (sample) { const l = await Promise.resolve().then(() => sample.limits?.()).catch(() => null); imgMax = l?.images?.maxCount || 0; }
   if (db) for (const col of ['swings', 'pros']) db.collection(col).orderBy('at', 'desc').limit(200).onSnapshot(s => {
     if (s.metadata?.fromCache || s.metadata?.hasPendingWrites) return; const ids = new Set();
-    for (const d of s.docs) { ids.add(d.id); if (gone.has(d.id)) continue; const old = list.get(d.id); if (!old || !old.synced) list.set(d.id, { ...d.data(), id: d.id, col, synced: true }); }
+    for (const d of s.docs) { ids.add(d.id); if (gone.has(d.id)) continue; const old = list.get(d.id), r = { ...d.data(), id: d.id, col, synced: true }, mine = old?.updated || 0, theirs = r.updated || 0;
+      if (!old || !old.synced || theirs > mine) { list.set(d.id, r); loaded.delete(d.id); if (old) local('rec', 'readwrite', q => q.put(r)); } // changed on another device
+      else if (mine > theirs) touch(old, mine); } // a change made here that never got through
     for (const r of [...list.values()]) if (r.col === col && r.synced && !ids.has(r.id) && s.docs.length < 200) { list.delete(r.id); local('rec', 'readwrite', q => q.delete(r.id)); }
     for (const r of list.values()) if (r.col === col && !r.synced) push(r);
     calm();
