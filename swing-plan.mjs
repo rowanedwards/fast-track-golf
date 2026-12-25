@@ -41,13 +41,16 @@ const spot = v => Math.round(v * 100) + '% of the way to your lead foot', ball =
 GAUGE.ball_lo = { m: 'ball', view: 'face', min: c => ball(c)[0], say: spot, aim: bAim }; GAUGE.ball_hi = { m: 'ball', view: 'face', max: c => ball(c)[1], say: spot, aim: bAim };
 const of = (x, club) => typeof x === 'function' ? x(club) : x;
 
+// How far past the limit fills the red half of the meter. off: 0 = very good, 0.5 = the limit, 1 = a long way out.
+const SPAN = { headBack: 20, sway: 16, shift: 20, headFwd: 20, lean: 12, side: 12, armExt: 40, legImp: 35, spineLoss: 16, hipsIn: 16, headLift: 14, headDrop: 18, tempo: 2, stance: 0.5, spine: 14, knee: 20, ball: 0.35 };
+
 // Did this swing show the problem? null when it cannot tell: wrong camera angle, or that part was not visible.
 export function judge(rec, k) {
   const g = GAUGE[k], an = rec && rec.an; if (!g || !an || g.view && an.view !== g.view) return null;
   let v = an.m[g.m]; if (typeof v === 'boolean') v = +v; if (!Number.isFinite(v)) return null;
   const gap = g.max != null ? v - of(g.max, rec.club) : of(g.min, rec.club) - v; // how far outside the limit
   const clean = !an.faults.some(f => f.k === k), rnd = g.max != null ? clean ? Math.floor : Math.ceil : clean ? Math.round : Math.floor;
-  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club) };
+  return { id: rec.id, at: rec.at, v, gap, clean, text: g.say(v, rnd), aim: of(g.aim, rec.club), off: SPAN[g.m] ? Math.max(0.04, Math.min(0.96, 0.5 + gap / SPAN[g.m] / 2)) : null };
 }
 
 const day = t => new Date(t).toDateString();
@@ -62,13 +65,14 @@ export function build(swings, acts = []) {
   // One problem at a time for each camera angle, because one angle cannot check the other. cur is the one for the angle filmed last,
   // so filming only face on never leads to a dead end.
   const by = { face: null, dtl: null }, st = { cur: null, done: [], notes: {} }, parked = {}; let last = null, ang = 'face';
-  const start = (k, r, at, back) => {
-    const t = r && judge(r, k); by[ang] = { k, at, from: r ? r.id : null, view: ang, tries: t ? [t] : [], drills: [], level: 0, misses: 0, mark: t ? t.gap : null, back: !!back };
+  const recent = { face: [], dtl: [] };
+  const start = (k, r, at, back, why) => {
+    const t = r && judge(r, k); by[ang] = { k, at, from: r ? r.id : null, view: ang, tries: t ? [t] : [], drills: [], level: 0, misses: 0, mark: t ? t.gap : null, back: !!back, why: why || null };
   };
   const next = (r, at) => { // the next problem to work on, seen in this swing
     const slip = st.done.find(d => d.slip && judge(r, d.k)); if (slip) { st.done.splice(st.done.indexOf(slip), 1); start(slip.k, r, at, true); return; }
     const free = r.an.faults.map(f => f.k).filter(k => GAUGE[k] && !(parked[k] > at - REST) && !st.done.some(d => d.k === k) && by.face?.k !== k && by.dtl?.k !== k && judge(r, k));
-    if (free.length) start(r.ai && free.includes(r.ai.fault) ? r.ai.fault : free[0], r, at); // Claude has seen the pictures, so its pick wins
+    if (free.length) { const D = diagnose(r, recent[ang], free), d = D.find(x => r.ai && x.k === r.ai.fault) || D[0]; start(d.k, r, at, false, d); } // Claude has seen the pictures, so its pick wins
   };
   for (const { at, a, r } of ev) {
     if (a) {
@@ -78,7 +82,7 @@ export function build(swings, acts = []) {
       else if (a.type === 'drill' && by[ang]?.k === a.k) by[ang].drills.push(at);
       continue;
     }
-    last = r; ang = r.an.view;
+    last = r; ang = r.an.view; recent[ang].push(r);
     for (const d of st.done) { // keep an eye on what was fixed: a good swing on another day proves it stuck, two bad in three brings it back
       const j = judge(r, d.k); if (!j) continue; d.since.push(j.clean);
       if (j.clean && day(at) !== day(d.at)) d.held = true;
@@ -115,16 +119,28 @@ export function build(swings, acts = []) {
 /* ---------- drills ---------- */
 // what it costs him: why the problem is worth fixing
 export const COST = {
-  stance_lo: 'A narrow base makes it hard to stay balanced when you swing hard.', stance_hi: 'Feet too wide apart stop your hips turning through.',
-  spine_lo: 'Standing tall leaves no room for your arms, so the club swings around you and the strike moves about.', spine_hi: 'Bent over this far, you have to stand up on the way down to make room.',
-  knee_lo: 'Squatting at the start usually ends in standing up at the ball.', knee_hi: 'Stiff legs stop your hips turning, so your arms do all the work.',
-  headBack: 'The low point moves back with your head, so you catch the ground first or thin it.', sway: 'Slide back and you have to slide forward by exactly the same amount to find the ball. That is where fat and thin shots come from.',
-  hangBack: 'The club bottoms out behind the ball: fat, thin, and high weak irons.', headFwd: 'Getting ahead of the ball steepens the club and leaves the face open.',
-  lift: 'Your chest comes up and the club comes with it: thin shots and toe strikes.', dip: 'Go down and you have to come back up by the same amount before the ball.',
-  ball_lo: 'You hit down on it too steeply and push it, or catch it thin.', ball_hi: 'The club is already coming up when it gets there: thin, or heavy behind it.',
-  reverse: 'Your weight goes the wrong way, so you fall back through the ball. Fat, thin and weak.', level: 'Your chest lunges over it, the club comes down steep and across: pulls, slices and deep divots.',
-  wing: 'The arm folds to save the shot, so the face stays open and you lose distance.', brace: 'Nothing to hit against, so you lose speed and the low point moves around.', standUp: 'Losing your posture changes the distance to the ball mid-swing, so the strike wanders across the face.',
-  earlyExt: 'Your hips take the space your arms need. You get stuck, then block it, flip it or catch the heel.',
-  tempoFast: 'There is no time to finish the backswing, so your arms take over from the top.', tempoSlow: 'A long slow backswing with a sudden hit is hard to repeat.', finish: 'If you cannot hold it, you were off balance at the ball too.'
+  stance_lo: 'It is hard to stay balanced.', stance_hi: 'Your hips cannot turn.', spine_lo: 'Your arms have no room to swing.', spine_hi: 'You have to stand up to reach the ball.',
+  knee_lo: 'You end up standing up as you hit.', knee_hi: 'Your arms have to do all the work.', headBack: 'You hit the ground before the ball.', sway: 'You have to slide back again to find the ball, so you hit the ground or the top of it.',
+  hangBack: 'You hit the ground first, or the top of the ball.', headFwd: 'The club chops down and the ball flies off to the side.', lift: 'You hit the top of the ball.', dip: 'You have to come back up again before you hit it.',
+  ball_lo: 'The club chops down on it, and the ball flies off to the side.', ball_hi: 'The club is on its way up, so you hit the top of the ball.', reverse: 'You fall backwards as you hit, so the shot is weak.', level: 'The club chops across the ball, so it curves or goes off line.',
+  wing: 'You lose distance and the ball flies off to the side.', brace: 'You have nothing to push against, so you lose distance.', standUp: 'You hit a different part of the club each time.', earlyExt: 'Your arms get stuck, so the ball goes anywhere.',
+  tempoFast: 'Your arms take over and the timing goes.', tempoSlow: 'It is hard to do the same way twice.', finish: 'If you wobble at the end, you were wobbling when you hit it.'
 };
+// What tends to cause what. One fault often sets off the others, so the first in the chain is the one to work on.
+// This is ordinary coaching logic, not a study: it only ever chooses between faults that were actually measured.
+export const LEADS_TO = {
+  stance_lo: ['finish'], stance_hi: ['hangBack'], ball_hi: ['headFwd', 'level'], spine_hi: ['standUp', 'lift', 'earlyExt'], knee_lo: ['lift', 'standUp', 'earlyExt'],
+  reverse: ['hangBack', 'wing', 'finish'], sway: ['headBack', 'hangBack', 'lift'], headBack: ['hangBack'], dip: ['lift', 'standUp'], tempoFast: ['headFwd', 'level', 'finish'],
+  hangBack: ['brace', 'wing', 'lift', 'finish'], level: ['wing'], earlyExt: ['lift'], standUp: ['lift']
+};
+const RECENT = 4;
+// Weigh every fault in this swing: how bad and how often over the last few, plus half of what it is likely setting off.
+export function diagnose(r, recent = [r], free = r.an.faults.map(f => f.k)) {
+  const R = recent.slice(-RECENT), sevIn = (x, k) => (x.an.faults.find(f => f.k === k) || {}).sev || 0;
+  const own = k => { const J = R.filter(x => judge(x, k)); return J.length ? J.reduce((t, x) => t + sevIn(x, k), 0) / J.length : 0; };
+  return free.map(k => { const also = (LEADS_TO[k] || []).filter(e => sevIn(r, e) && judge(r, e)), J = R.filter(x => judge(x, k)); return { k, also, seen: J.filter(x => sevIn(x, k)).length, of: J.length, score: own(k) + 0.5 * also.reduce((t, e) => t + own(e), 0) }; }).sort((a, b) => b.score - a.score);
+}
+// Left and right are easier than lead and trail. hand: 'R' swings right-handed, so the left side leads.
+export const sided = (t, hand = 'R') => String(t).replace(/\b(lead|trail)\b/gi, w => { const o = (w.toLowerCase() === 'lead') === (hand !== 'L') ? 'left' : 'right'; return w === w.toUpperCase() ? o.toUpperCase() : w[0] === w[0].toUpperCase() ? o[0].toUpperCase() + o.slice(1) : o; });
+export const handOf = swings => { const s = swings.filter(r => r.an && r.an.sign).slice(0, 10); return s.length && s.filter(r => r.an.sign < 0).length > s.length / 2 ? 'L' : 'R'; };
 export const drillFor = cur => { const d = DRILLS[cur.k]; return d[cur.level % d.length]; };

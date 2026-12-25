@@ -1,3 +1,9 @@
+# 25 December 2026, simple enough for a junior (Claude, at Rowan's request)
+- Three tabs instead of five: Coach, Practice, More. Plan, Log, Progress and Me are unchanged, under More.
+- One thing at a time. Home shows the problem, three good swings to collect, and the next step in red. After a swing there is one problem, a green to red meter, one thing to try and one button. Numbers, other faults, corrections and deleting sit under "More about this swing"; phase, speed and skeleton buttons under "•••".
+- Plain words everywhere, and left and right instead of lead and trail (`sided`), from the way he swings on video or the setting in More. Drill steps were reworded, not changed.
+- Diagnosis now looks for the cause: `diagnose` weighs how bad and how often each fault is over the last four swings, plus half of what it is likely setting off (`LEADS_TO`, ordinary coaching logic, not a study). Claude also gets the recent history and that map.
+
 # 25 December 2026, coach videos, practice games, gap to scratch (Claude, at Rowan's request)
 - Drills moved to `drills.mjs` and rebuilt from named coaches' videos, one link per drill instead of a YouTube search. The button says "Watch this drill" only where the steps were checked against the coach's words; otherwise "A coach on this problem". Nobody has watched the footage itself.
 - Fixed: "Lead foot back" pulled the trail foot back (now "Trail foot back"); the sway drill now guards the lead hip; tempo aim reads 3 to 4 : 1.

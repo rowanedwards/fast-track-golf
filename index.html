@@ -65,7 +65,7 @@ td input{min-height:36px;padding:5px 6px;width:64px;font-size:16px}td input.club
 video{width:100%;max-height:60vh;background:#000;border-radius:10px;display:block}
 input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .out{white-space:pre-wrap}.coach dt{font-weight:600;margin-top:8px}.coach dd{margin:2px 0 0}
-.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 8px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:600}
 .nav a svg{width:24px;height:24px}.nav a.on{color:var(--flag)}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:9;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -86,10 +86,8 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 <div class="wrap" id="view" role="main"><div class="card"><p>Loading your plan…</p></div></div>
 <nav class="nav" id="nav">
 <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5 22 7v10l-6-3.5"/></svg>Coach</a>
-<a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Plan</a>
-<a href="#log" data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Log</a>
-<a href="#progress" data-v="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Progress</a>
-<a href="#profile" data-v="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Me</a>
+<a href="#play" data-v="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Practice</a>
+<a href="#more" data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</a>
 </nav>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -122,7 +120,7 @@ const TYPES={
  play:{name:'Play 18',min:150,sub:'Full routine, every shot counts'}
 };
 const ROT=['approach','change','short','wedges','play'];
-const VIEWS={coach:'Swing coach',practice:'Five-shot practice',today:'Today',log:'Log a session',swing:'Setup and frames',progress:'Progress',profile:'Me'};
+const VIEWS={coach:'Swing coach',play:'Practice',more:'More',practice:'Five-shot practice',today:'Today',log:'Log a session',swing:'Setup and frames',progress:'Progress',profile:'Me'};
 const BENCH=[['Driver distance','285 yd','259 yd'],['Fairways hit','50%','48%'],['Greens per round','10.6','5.8'],['Approach proximity','65 ft (20 m)','104 ft (32 m)'],['Up and down inside 50 yd','54%','39%'],['Three-putts per round','0.9','1.5'],['Doubles or worse per round','0.27','2.88']];
 const COACH_RULES=`You are the golf coach in Rowan's fast-track program toward a scratch handicap. He practises 4 to 5 times a week at X Golf (a simulator bay in Perth) and films swings on his phone.
 Coaching principles you must follow:
@@ -902,9 +900,9 @@ function render(){
  chartObservers.splice(0).forEach(o=>o.disconnect());
  const oldVideo=$('#sw-v');if(oldVideo?.readyState&&oldVideo.src===sw.url)sw.time=oldVideo.currentTime;
  const v=cur();$('#ttl').textContent=VIEWS[v];
- document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
- $('#view').hidden=v==='coach';
- $('#view').innerHTML=({coach:()=>'',practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
+ document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(['coach','play'].includes(v)?v:'more')));
+ const own=['coach','play','more'].includes(v);$('#view').hidden=own;
+ $('#view').innerHTML=({coach:()=>'',play:()=>'',more:()=>'',practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
  if(v==='progress'){
   const app=sessions.filter(fullNine).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
   if(app.length>1)line('ch-app',app,'m');

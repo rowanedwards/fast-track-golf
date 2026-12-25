@@ -6,7 +6,7 @@ import { Coach, FAULTS, SETUP, BALL, features, TORSO_CM } from './coach.mjs';
 export const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 export const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 export const PHASES = ['address', 'takeaway', 'top', 'delivery', 'impact', 'finish'];
-export const PHASE_NAMES = { address: 'Address', takeaway: 'Takeaway', top: 'Top', delivery: 'Downswing', impact: 'Impact', finish: 'Finish' };
+export const PHASE_NAMES = { address: 'The start', takeaway: 'Going back', top: 'The top', delivery: 'Coming down', impact: 'The hit', finish: 'The finish' };
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -189,11 +189,12 @@ export function findBall(g, w, h, ox, oy, frames, keys) {
 }
 
 /* ---------- analysis ---------- */
+// Words a ten year old knows. 'lead' and 'trail' are swapped for left and right on screen, see sided() in swing-plan.mjs.
 export const FAULT_NAMES = {
-  stance_lo: 'Narrow stance', stance_hi: 'Wide stance', spine_lo: 'Too upright', spine_hi: 'Too bent over', knee_lo: 'Too much knee bend', knee_hi: 'Legs too straight',
-  headBack: 'Head drifts back', sway: 'Hips slide back', hangBack: 'Weight stays back', headFwd: 'Head goes past the ball', lift: 'Standing up at impact', dip: 'Head drops',
-  ball_lo: 'Ball too far back', ball_hi: 'Ball too far forward', reverse: 'Leaning at the target', level: 'Chest over the ball', wing: 'Chicken wing', brace: 'Lead leg stays bent',
-  standUp: 'Losing posture', earlyExt: 'Hips move to the ball', tempoFast: 'Rushed swing', tempoSlow: 'Slow then snatched', finish: 'Off balance at the finish'
+  stance_lo: 'Feet too close together', stance_hi: 'Feet too wide apart', spine_lo: 'Standing too tall', spine_hi: 'Bending over too much', knee_lo: 'Knees too bent', knee_hi: 'Legs too straight',
+  headBack: 'Head moves back', sway: 'Hips slide sideways', hangBack: 'Weight stays on your trail foot', headFwd: 'Head goes past the ball', lift: 'Standing up as you hit', dip: 'Head drops down',
+  ball_lo: 'Ball too near your trail foot', ball_hi: 'Ball too near your lead foot', reverse: 'Leaning the wrong way', level: 'Chest too far over the ball', wing: 'Lead arm bends too soon', brace: 'Lead leg stays bent',
+  standUp: 'Body lifts up', earlyExt: 'Hips push at the ball', tempoFast: 'Rushing it', tempoSlow: 'Slow back, then a rush', finish: 'Losing your balance'
 };
 export const FAULT_PHASE = {
   stance_lo: 'address', stance_hi: 'address', spine_lo: 'address', spine_hi: 'address', knee_lo: 'address', knee_hi: 'address',
