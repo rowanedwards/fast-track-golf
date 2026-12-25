@@ -318,7 +318,7 @@ function gameHTML(b){
   const f=[['p1','1 m putts made /10'],['p2','2 m putts made /10'],['p3','3 m putts made /10'],['lag','Lags inside 1 m /10'],['ud','Up and downs /10']];
   return `<div class="grid2" style="margin-top:8px">${f.map(([id,l])=>`<div><label for="sg-${id}">${l}</label><input id="sg-${id}" type="number" inputmode="numeric" min="0" max="10" data-gf="${k}" data-f="${id}" value="${esc(g[id]??'')}"></div>`).join('')}</div>`}
  if(g.kind==='round'){
-  const f=[['score','Score'],['par','Par'],['fw','Fairways hit'],['gir','Greens in regulation'],['putts','Putts'],['ud','Up and downs'],['dbl','Doubles or worse'],['course','Course or sim course']];
+  const f=[['score','Score'],['par','Par'],['fw','Fairways hit'],['gir','Greens in regulation'],['putts','Putts'],['ud','Up and downs'],['tp','Three-putts'],['dbl','Doubles or worse'],['course','Course or sim course']];
   return `<div class="grid2" style="margin-top:8px">${f.map(([id,l])=>`<div><label for="rd-${id}">${l}</label><input id="rd-${id}" ${id==='course'?'':'type="number" inputmode="numeric"'} data-gf="${k}" data-f="${id}" value="${esc(g[id]??'')}"></div>`).join('')}</div>`}
  return ''}
 function scoreOf(s){
@@ -1226,6 +1226,7 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
 
 /* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
 window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,ready:()=>profileReady||!window.claude?.use,
+ sessions:()=>sessions,addRound:r=>saveSession({id:uid(),date:today(),units:unitsFor(),type:'play',feel:'',shots:[],swing:[],games:{round:{kind:'round',...r}},done:{}}),
  setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);
@@ -1265,6 +1266,7 @@ sortS();render();sync('This device');
  },err=>{clearTimeout(to);sync('Could not sync');console.warn(err)});
  refreshIdle()})();
 function refreshIdle(){
+ window.dispatchEvent(new Event('ftg:data'));
  if((cur()==='practice'&&movie)||(cur()==='swing'&&sw.url)||(cur()==='today'&&draft)||document.querySelector('#view :focus'))return;
  render()
 }

@@ -242,7 +242,7 @@ export function measures(an, club = 'iron') {
   }
   add('lift', 'Head height at impact', m.headLift, -25, 9, dirn(m.headLift, 'up', 'down'), 'no more than 5 cm up');
   add('dip', 'Head drop at the top', m.headDrop, -25, 14, dirn(m.headDrop, 'down', 'up'), 'no more than 7 cm down');
-  add('tempo', 'Tempo, back to down', m.tempo, 1.7, 5.6, (m.tempo || 0).toFixed(1) + ' : 1', 'tour about 3 : 1');
+  add('tempo', 'Tempo, back to down', m.tempo, 1.7, 5.6, (m.tempo || 0).toFixed(1) + ' : 1', 'tour about 3 to 4 : 1');
   if (m.finishHeld != null) out.push({ k: 'finish', label: 'Finish', v: +m.finishHeld, lo: 1, hi: 1, ok: !!m.finishHeld, text: m.finishHeld ? 'held' : 'fell out of it', aim: 'hold until it lands' });
   return out;
 }

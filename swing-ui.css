@@ -102,3 +102,16 @@ body.watching #studio{padding-top:calc(10px + env(safe-area-inset-top))}
 #studio .sets i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;border:2px solid var(--line)}
 #studio .sets .now{border:2px solid var(--flag)}#studio .sets [aria-pressed=true] i{background:var(--ok);border-color:var(--ok);color:#fff}
 #studio .shoot.later{background:#2d4a3c}
+
+/* drill videos, practice games, the gap to scratch */
+#studio .vid{display:grid;grid-template-columns:48px minmax(0,1fr);gap:14px;align-items:center;background:var(--green);color:#fff;border-radius:14px;padding:12px 14px;margin:12px 0;text-decoration:none}
+#studio .vid i{width:48px;height:48px;border-radius:50%;background:var(--flag);display:grid;place-items:center}#studio .vid svg{width:22px;height:22px}
+#studio .vid b{display:block;font-size:18px}#studio .vid small{color:#d5e8dc}
+#studio .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#studio .games button{display:grid;gap:2px;align-content:start;text-align:left;padding:14px;border-radius:14px;min-height:104px}
+#studio .games b{font:600 22px/1.1 "Barlow Condensed",sans-serif}#studio .games em{font-style:normal;font-size:14px;font-weight:600;align-self:end}
+#studio .gap{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:18px}#studio .gap .hd{margin-bottom:6px}#studio .gap .hd span{font:600 24px "Barlow Condensed",sans-serif}
+#studio .bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin-bottom:4px}#studio .bar i{display:block;height:100%;background:var(--ok);border-radius:9px}
+#studio .gap button,#studio section .sheet button{margin-top:10px}
+#studio .four{grid-template-columns:repeat(4,1fr)}#studio .four button{min-height:76px;font-size:26px;background:#fff;color:#0f4a32;border:0}
+#studio .near{display:grid;gap:8px}#studio .near label{color:#fff}#studio .near input{font-size:26px;min-height:60px}#studio .near button{min-height:60px}

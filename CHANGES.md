@@ -1,3 +1,10 @@
+# 25 December 2026, coach videos, practice games, gap to scratch (Claude, at Rowan's request)
+- Drills moved to `drills.mjs` and rebuilt from named coaches' videos, one link per drill instead of a YouTube search. The button says "Watch this drill" only where the steps were checked against the coach's words; otherwise "A coach on this problem". Nobody has watched the footage itself.
+- Fixed: "Lead foot back" pulled the trail foot back (now "Trail foot back"); the sway drill now guards the lead hip; tempo aim reads 3 to 4 : 1.
+- Left out the medicine ball drill (not safe in a bay). The wall finish drill comes second, with a warning about the sim screen.
+- Six scored practice games with a best score (`scratch.mjs`, saved in db doc `golf/games`): Random nine, Wedge ladder, Fairway ten, Putting gate, 6-5-4-3 putting, Shoot 21.
+- "Your gap to scratch": rounds and sim distances against Shot Scope averages, furthest from scratch first, with the game that works on it. Rounds have a new three-putts field (`tp`).
+
 # 25 December 2026, face on first (Claude, at Rowan's request)
 - Rowan usually only has room to film face on, so that angle now carries the whole app and it never asks for the other one. The practice sessions and the camera pickers now start with face on too. Each camera angle keeps its own current problem, so filming only one never gets stuck.
 - Tested on 13 real face-on clips (11 tour swings, 2 amateurs) with the real tracker. Before: one was not found, one was badly mistimed, the strike was often early, and nearly every tour stance was called too wide. After: all 13 found, and the strike frame checks out by eye. A 14th, with a caddie right behind the player, still fails and now says why.

@@ -2,6 +2,7 @@
 import * as E from './swing-engine.mjs';
 import * as V from './swing-video.mjs';
 import * as F from './swing-plan.mjs';
+import * as G from './scratch.mjs';
 import { Coach } from './coach.mjs';
 
 const root = document.getElementById('studio'), host = window.FTG;
@@ -90,6 +91,13 @@ const drillLine = c => { const d = F.drillFor(c); return d.name + ': ' + d.steps
 const asPriority = c => ({ k: c.k, fault: E.FAULT_NAMES[c.k], drill: drillLine(c), outside: E.FAULTS[c.k].cue, body: '' });
 // Keep the Plan tab on the same problem, unless its priority came from him or from his ball data.
 function planPriority() { const c = plan().cur, p = host.profile().priority; if (!c || !host.ready() || p?.fault && !p.k) return; const n = asPriority(c); if (p?.k !== n.k || p.drill !== n.drill) host.setPriority(n).catch(e => console.warn('priority', e)); }
+
+/* ---------- practice games and the gap to scratch (scratch.mjs) ---------- */
+let plays = LS.get('ftg-plays', []); // finished games, kept in golf/games
+const open = LS.get('ftg-play', {}); let play = null; // unfinished games by name, and the one on screen
+const joinPlays = more => { const m = new Map([...plays, ...(Array.isArray(more) ? more : [])].filter(p => p && p.at && G.GAMES[p.g] && Array.isArray(p.shots)).map(p => [p.at + p.g, p])); plays = [...m.values()].sort((a, b) => a.at - b.at).slice(-400); LS.set('ftg-plays', plays); };
+const syncPlays = () => db && queue('plays', async () => { const d = db.doc('golf/games'), s = await d.get(), had = s.exists ? s.data().plays || [] : []; joinPlays(had); if (plays.length > had.length) await d.set({ plays: clean(plays) }); });
+const setPlay = (g, p) => { play = p; if (p) open[g] = p; else delete open[g]; LS.set('ftg-play', open); };
 
 const spotOf = (p, keys) => p.i > 0 ? p.i : keys[p.phase]; // the frame a point is about
 
@@ -189,6 +197,7 @@ function homeHTML() {
   </div>${doneHTML(pl)}</div>
   <div><section><div class="hd"><h2>Your swings</h2>${S.length ? `<small>${S.length} saved</small>` : ''}</div>
    ${S.length ? `<div class="strip">${S.slice(0, 40).map(r => tile(r, tagOf(r, pl), when(r.at) + ' · ' + (r.view ? VIEWN[r.view] : ''), 'open')).join('')}</div>` : '<div class="empty">Your swings land here with the replay, the skeleton and the fix.</div>'}</section>
+  ${scratchHTML()}
   <section><div class="hd"><h2>The pros</h2><button class="sm" data-c="addpro">Add a pro video</button></div>${proStrip()}</section></div></div>`;
 }
 const tile = (r, tag, sub, act, on) => `<button class="tile ${on ? 'on' : ''}" data-c="${act}" data-id="${esc(r.id)}"><span class="pic" data-th="${esc(r.id)}"><span class="tag">${esc(tag)}</span></span><small>${esc(sub)}</small></button>`;
@@ -207,22 +216,48 @@ function problemHTML(c) {
   <p>${t ? `Last swing: ${esc(t.text)}. Aim: ${esc(t.aim)}. ` : ''}${ruleText(c.clean)}</p>${stubborn(c)}
   <div class="btns"><button class="pri" data-c="drill">Drill: ${esc(d.name)}</button>${pic ? `<button data-c="seeit" data-id="${esc(pic.id)}">See it on my swing</button>` : ''}</div></div>`;
 }
-const stubborn = c => c.bad >= F.STUBBORN ? '<p class="warn">This one is stubborn. Show these swings to a coach, or put it aside for now and work on something else.</p>' : c.level ? '<p>The first drill was not moving it, so here is a different one.</p>' : '';
+const stubborn = c => c.bad >= F.STUBBORN ? '<p class="warn">This one is stubborn. Show these swings to a coach, or put it aside for now and work on something else.</p>' : c.level && F.DRILLS[c.k].length > 1 ? '<p>The first drill was not moving it, so here is a different one.</p>' : '';
 function doneHTML(pl) {
   if (!pl.done.length) return '';
   return `<section><h2>Fixed</h2><ul class="done">${pl.done.map(d => `<li><b>${esc(E.FAULT_NAMES[d.k])}</b><small>${d.first && d.first.text !== d.last.text ? 'Was ' + esc(d.first.text) + ', now ' + esc(d.last.text) + '. ' : ''}${d.slip ? 'Slipping again. It is next in line.' : d.held ? 'Still good on another day.' : 'Now check it holds on another day.'}</small></li>`).join('')}</ul></section>`;
 }
+const videoLink = (v, label) => `<a class="vid" href="https://www.youtube.com/watch?v=${v.id}${v.t ? '&t=' + v.t : ''}" target="_blank" rel="noopener"><i>${ICON.play}</i><span><b>${esc(label)}</b><small>${esc([v.by, v.len].filter(Boolean).join(' · '))}</small></span></a>`;
 function drillHTML() {
   const c = plan().cur; if (!c) return homeHTML();
   const d = F.drillFor(c), n = drillState(c).n, all = n >= d.sets.length;
   return `<div class="drill"><div class="sheet"><button class="sm" data-c="home">Back</button><p class="for">For: ${esc(low(c.k))}</p><h2>${esc(d.name)}</h2>
   <p>${d.kit === 'Nothing' ? 'No gear needed.' : 'You need: ' + esc(d.kit[0].toLowerCase() + d.kit.slice(1)) + '.'}</p>
-  <ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="feel"><b>The feel:</b> ${esc(d.feel)}.</p>
-  ${d.find ? `<div class="links"><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(d.find)}" target="_blank" rel="noopener">Find a video of this drill</a></div>` : ''}</div>
+  ${d.video ? videoLink(d.video, d.video.same ? 'Watch this drill' : 'A coach on this problem') : ''}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="feel"><b>The feel:</b> ${esc(d.feel)}.</p>
+  ${d.tip ? `<p class="mute">${esc(d.tip)}</p>` : ''}</div>
   <div class="sheet"><h3>Three sets. Tap each one when it is done.</h3><div class="sets">${d.sets.map((x, i) => `<button data-c="set" data-i="${i}" aria-pressed="${i < n}" class="${i === n ? 'now' : ''}"><i>${i < n ? '✓' : i + 1}</i>${esc(x)}</button>`).join('')}</div></div>
   <div class="shoot ${all ? '' : 'later'}" id="c-check"><h2>${all ? 'Now prove it' : 'Then a check swing'}</h2><p>${ANGLE[c.view]}</p><div class="two">${fileBtn('c-film', ICON.film + 'Film', 'huge', 'capture="environment"')}${fileBtn('c-up', ICON.up + 'Upload', 'huge alt')}</div></div>
   <details class="sheet"><summary>Not this one?</summary><p>Put it aside for two weeks and I will pick the next problem from your last swing.</p><div class="btns"><button data-c="skip">Put it aside</button></div></details></div>`;
 }
+function scratchHTML() {
+  const g = G.gap(host.sessions(), plays), w = g[0], S = w && G.STATS[w.k];
+  return `<section><div class="hd"><h2>Your gap to scratch</h2>${g.length ? '<button class="sm" data-c="gap">See it all</button>' : ''}</div>
+   ${!w ? '<div class="empty"><p>Add a round, or play Random nine below, and I will show where you are furthest from scratch.</p><button data-c="gap">Add a round</button></div>' : w.raw >= 1 ? '<p>Everything measured so far is at scratch level. Keep adding rounds.</p>' : `<div class="sheet"><p>Furthest away: <b>${esc(S.name[0].toLowerCase() + S.name.slice(1))}</b>. You: ${esc(S.say(w.v))}. Scratch: ${esc(S.say(S.scratch))}.</p>${workOn(S)}</div>`}</section>
+  <section><div class="hd"><h2>Practice games</h2></div><div class="games">${Object.entries(G.GAMES).map(([k, x]) => { const b = G.best(plays, k), on = open[k] && open[k].shots.length; return `<button data-c="game" data-g="${k}"><b>${esc(x.name)}</b><small>${esc(x.where)}</small><em>${on ? 'Carry on' : b == null ? 'Not played yet' : 'Best: ' + esc(G.scoreText(k, b))}</em></button>`; }).join('')}</div></section>`;
+}
+const workOn = S => S.game ? `<button class="pri" data-c="game" data-g="${S.game}">Play ${esc(G.GAMES[S.game].name)}</button>` : videoLink(S.video, 'Cut out doubles: course strategy');
+const RF = [['par', 'Par (36 or 72)'], ['gir', 'Greens hit'], ['ud', 'Up and downs'], ['tp', 'Three-putts'], ['dbl', 'Doubles or worse']];
+function gapHTML() {
+  const g = G.gap(host.sessions(), plays);
+  return `<div class="drill"><div class="sheet"><button class="sm" data-c="home">Back</button><h2>Your gap to scratch</h2>
+  ${g.length ? `<p>Furthest from scratch first. The bar runs from a 10 handicap to a scratch golfer.</p><ul class="gap">${g.map((x, i) => { const S = G.STATS[x.k], src = x.k === 'prox' ? x.n + (x.n > 1 ? ' tests' : ' test') : x.n + (x.n > 1 ? ' rounds' : ' round'); return `<li><div class="hd"><b>${esc(S.name)}</b><span>${esc(S.say(x.v))}</span></div><div class="bar" role="img" aria-label="${Math.round(x.place * 100)}% of the way from a 10 handicap to scratch"><i style="width:${Math.max(3, x.place * 100)}%"></i></div><small>Scratch ${esc(S.say(S.scratch))} · 10 handicap ${esc(S.say(S.ten))} · from ${src}</small>${!i && x.raw < 1 ? workOn(S) : ''}</li>`; }).join('')}</ul>` : '<p>Nothing to compare yet. Add your last round.</p>'}</div>
+  <form class="sheet" id="c-round"><h3>Add a round</h3><p>Fill in what you remember. Leave the rest blank.</p><div class="grid2">${RF.map(([k, l]) => `<div><label for="c-r-${k}">${l}</label><input id="c-r-${k}" type="number" inputmode="numeric" min="0" value="${k === 'par' ? 72 : ''}"></div>`).join('')}</div><p id="c-rerr" role="alert" class="warn"></p><button class="pri">Save round</button></form>
+  <p class="mute">Scratch and 10 handicap numbers are Shot Scope averages from Golf Monthly, measured on the course. Your sim distances are a rough match. One round can mislead, so trust it more once a few are in.</p></div>`;
+}
+function gameHTML() {
+  if (!play) return homeHTML(); const x = G.GAMES[play.g], i = play.shots.length, done = G.over(play), b = G.best(plays, play.g), v = done && G.score(play);
+  const taps = x.kind === 'near' ? `<form id="c-near" class="near"><label for="c-m">Metres from the pin</label><input id="c-m" type="number" inputmode="decimal" min="0" max="250" step="0.1" required><button class="pri">Next shot</button></form>`
+    : x.taps ? `<p>Shots to hole out</p><div class="two four">${x.taps.map(t => `<button data-c="tap" data-v="${t}">${t}${t === 4 ? '+' : ''}</button>`).join('')}</div>` : `<div class="two"><button class="huge" data-c="tap" data-v="1">${esc(x.yes)}</button><button class="huge alt" data-c="tap" data-v="0">${esc(x.no)}</button></div>`;
+  const beat = done && (b == null || (x.low ? v < b : v > b));
+  return `<div class="drill"><div class="sheet"><button class="sm" data-c="home">Back</button><h2>${esc(x.name)}</h2><p>${esc(x.how)}</p>${x.video && !i ? videoLink(x.video, 'Watch it played') : ''}<p class="mute">${b == null ? '' : 'Your best: ' + esc(G.scoreText(play.g, b)) + '. '}${esc(x.target)}</p></div>
+  <div class="shoot" role="status">${done ? `<p>${beat ? b == null ? 'First score in' : 'New best' : 'Finished'}</p><h2>${esc(G.scoreText(play.g, v))}</h2><div class="two"><button class="huge" data-c="keep">Save score</button><button class="huge alt" data-c="untap">Undo last</button></div>`
+    : `<p>${x.n ? `${i + 1} of ${x.n}` : `${i} so far`}</p><h2>${esc(x.ask(play, i))}</h2>${taps}${i ? '<button class="free" data-c="untap">Undo last</button>' : ''}`}</div></div>`;
+}
+function tapShot(v) { if (!play || G.over(play)) return; play.shots.push(v); setPlay(play.g, play); render(); $('#c-m')?.focus({ preventScroll: true }); }
 function drillState(c) { const id = c.k + c.at + '/' + c.level, d = LS.get('ftg-drill', null); return d && d.id === id ? d : { id, n: 0 }; }
 async function fillThumbs() { for (const el of root.querySelectorAll('[data-th]')) { const r = list.get(el.dataset.th); if (!r) continue; const u = await thumbOf(r); if (u && el.isConnected && !el.querySelector('img')) { const im = new Image(); im.alt = ''; im.src = u; el.prepend(im); } } }
 
@@ -299,7 +334,7 @@ function addHTML() {
 function render() {
   if (host.view() !== 'coach') { root.hidden = true; player.playing = false; return; } root.hidden = false;
   const s = ui.screen; if (s === 'live') return;
-  root.innerHTML = s === 'work' ? workHTML() : s === 'fail' ? failHTML() : s === 'add' ? addHTML() : s === 'drill' ? drillHTML() : s === 'swing' && ui.me ? swingHTML() : homeHTML(); fillThumbs();
+  root.innerHTML = s === 'work' ? workHTML() : s === 'fail' ? failHTML() : s === 'add' ? addHTML() : s === 'drill' ? drillHTML() : s === 'gap' ? gapHTML() : s === 'game' ? gameHTML() : s === 'swing' && ui.me ? swingHTML() : homeHTML(); fillThumbs();
   if (s === 'swing' && ui.me) { player.mount($('#c-cv')); paintCtl(); }
 }
 // Refresh the words beside the replay without disturbing the replay itself.
@@ -462,6 +497,9 @@ const ACT = {
   ask: () => askCoach(list.get(ui.id), ui.me), askcmp: askCompare,
   prio: async () => { const c = plan().cur; if (!c) return; await host.setPriority(asPriority(c)); host.toast('Your plan is on it too'); renderSide(); },
   drill: () => { stopLive(true); show('drill'); }, set: b => { const c = plan().cur; if (!c) return ACT.home(); const i = +b.dataset.i, s = drillState(c), was = s.n, d = F.drillFor(c); s.n = i < s.n ? i : i + 1; LS.set('ftg-drill', s); if (was < d.sets.length && s.n === d.sets.length && !s.told) { s.told = true; LS.set('ftg-drill', s); act('drill', c.k); } render(); if (s.n === d.sets.length) $('#c-check').scrollIntoView({ behavior: calmly(), block: 'center' }); },
+  gap: () => show('gap'), game: b => { const g = b.dataset.g; setPlay(g, open[g] || G.start(g)); show('game'); }, tap: b => tapShot(+b.dataset.v),
+  untap: () => { if (play) { play.shots.pop(); setPlay(play.g, play); render(); } },
+  keep: () => { if (!play || !G.over(play)) return; const g = play.g; joinPlays([{ ...play, at: Date.now() }]); setPlay(g, null); syncPlays(); ACT.home(); host.toast('Saved. ' + G.GAMES[g].name + ' best: ' + G.scoreText(g, G.best(plays, g))); },
   skip: () => { const c = plan().cur; if (c) act('skip', c.k); const n = plan().cur; ACT.home(); host.toast(n ? 'Next: ' + low(n.k) : 'Put aside. Film a swing and I will find the next one.'); },
   pick: b => { act('pick', b.dataset.k, ui.id); host.toast('Working on: ' + low(b.dataset.k)); show('drill'); },
   seeit: async b => { await openSwing(b.dataset.id, { auto: false }); ACT.showfix(); },
@@ -480,6 +518,13 @@ function redo(change) {
   try { change(sw); const an = E.analyse(sw); if (!an) throw new Error('I cannot measure it from there.'); sw.an = an; } catch (e) { sw.keys = k0; sw.view = v0; host.toast(e.message); return; }
   Object.assign(rec, { keys: { ...sw.keys }, view: sw.view, an: clean(sw.an) }); delete rec.ai; delete rec.cmp; touch(rec); buildPoints(); render(); player.go(at); host.toast('Measured again');
 }
+root.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'c-near') { const v = parseFloat($('#c-m').value); if (v >= 0) tapShot(v); return; }
+  if (e.target.id !== 'c-round') return;
+  const r = Object.fromEntries(RF.map(([k]) => [k, $('#c-r-' + k).value.trim()]).filter(x => x[1] !== '')), err = G.roundError(r), btn = e.target.querySelector('button.pri'); $('#c-rerr').textContent = err; if (err) return;
+  btn.disabled = true; try { await host.addRound(r); host.toast('Round saved'); show('gap'); } catch (x) { $('#c-rerr').textContent = x.message || 'Could not save that round.'; btn.disabled = false; }
+});
 root.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) Promise.resolve(ACT[b.dataset.c]?.(b)).catch(err => { console.error(err); host.toast(err.message || 'Something went wrong'); }); else if (e.target.id === 'c-cv' && ui.screen === 'swing') ACT.play(); });
 root.addEventListener('input', e => { if (e.target.id === 'c-pos') { player.playing = false; player.focus = null; player.pos = +e.target.value; player.draw(); paintCtl(); } });
 root.addEventListener('change', e => {
@@ -487,6 +532,7 @@ root.addEventListener('change', e => {
   if (t.id === 'c-pro') { const n = (ui.addName || $('#c-name')?.value || '').trim().slice(0, 40); if (!n) { t.value = ''; $('#c-perr').textContent = 'Type the name first, then choose the video.'; $('#c-name').focus(); return; } take(f, { pro: n }); } else { stopLive(true); take(f); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) player.play(false); });
+window.addEventListener('ftg:data', () => { if (host.view() === 'coach' && ui.screen === 'home' && !root.contains(document.activeElement)) render(); });
 window.addEventListener('ftg:view', () => { if (host.view() !== 'coach') { run++; stopLive(true); if (['work', 'live'].includes(ui.screen)) ui.screen = 'home'; document.body.classList.remove('watching'); } else document.body.classList.toggle('watching', ui.screen !== 'home'); render(); });
 
 /* ---------- start ---------- */
@@ -504,7 +550,7 @@ window.addEventListener('ftg:view', () => { if (host.view() !== 'coach') { run++
     for (const r of list.values()) if (r.col === col && !r.synced) push(r);
     calm();
   }, e => console.warn('swings sync', e));
-  if (db) syncActs().then(calm);
+  if (db) { syncActs().then(calm); syncPlays().then(calm); }
   if (ui.screen === 'swing') renderSide(); else calm();
 })();
 window.__coach = { ui, list, player, cfg, take, hands, plan, render };

@@ -1,7 +1,7 @@
 // node --test engine.test.mjs. Simulated swings with known faults, so every rule is checked without a video.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { findBall, golferIn, pickPose, findSwing, samplePlan, slowFactor, keyFrames, analyse, compare, overlayPose, mapPos, packPoses, unpackPoses, drawingFor, shape, FAULT_PHASE, FAULT_NAMES } from './swing-engine.mjs';
-import { FAULTS } from './coach.mjs'; import { build, judge, drillFor, DRILLS, COST, GAUGE, NEED } from './swing-plan.mjs';
+import { FAULTS } from './coach.mjs'; import { build, judge, drillFor, DRILLS, COST, GAUGE, NEED } from './swing-plan.mjs'; import { start, over, score, best, gap, roundError, randomNine } from './scratch.mjs';
 const S = u => u * u * (3 - 2 * u), lerp = (a, b, u) => a + (b - a) * S(Math.max(0, Math.min(1, u)));
 // Face-on golfer, target on the right. T = torso 100 px.
 export function golfer({ sway = 0, shift = 24, headBack = 4, headFwd = -2, lift = 0, slow = 1, start = 1, scale = 1, flip = 1, finishHigher = true, rehearsal = false, ox = 300 } = {}) {
@@ -68,3 +68,8 @@ test('the ball is found by what vanished, and times the strike', () => {
   const at = x => { const q = { ...s, ball: { x: 300 + x, y: 470 } }; return analyse(q).faults.map(f => f.k); }; assert.ok(at(-34).includes('ball_lo')); assert.ok(at(44).includes('ball_hi')); assert.ok(!at(5).some(k => /^ball/.test(k)));
 });
 test('stays on the golfer, not the person standing next to them', () => { const s = golfer(), still = golfer({ ox: 460 }).frames[0].P, rows = s.frames.map(f => ({ t: f.t, A: [still, f.P] })), ref = golferIn(rows); assert.ok(Math.abs(ref.x - 300) < 30); assert.ok(rows.every((r, i) => pickPose(r.A, ref) === s.frames[i].P)); });
+
+/* games and the gap to scratch */
+test('every drill has a coach video or steps of its own, and a link only promises the drill when the steps match', () => { for (const k of Object.keys(DRILLS)) { assert.ok(DRILLS[k][0].video, k); for (const d of DRILLS[k]) if (d.video) { assert.match(d.video.id, /^[\w-]{11}$/); assert.equal(typeof d.video.same, 'boolean'); } } });
+test('games end when they should and score the right way round', () => { const p = start('ladder', 1); p.shots = [1, 1, 0]; assert.ok(over(p)); assert.equal(score(p), 2); const s = start('s21', 2); s.shots = [2, 2, 2, 3, 2, 3, 2, 3, 2]; assert.ok(over(s)); assert.equal(score(s), 21); assert.equal(best([{ ...s, shots: Array(9).fill(3) }, s], 's21'), 21); const g = start('gate', 3); g.shots = [1, 1, 0]; assert.equal(over(g), false); assert.equal(best([g], 'gate'), null); const n = randomNine(); assert.equal(n.length, 9); for (let i = 1; i < 9; i++) assert.ok(Math.abs(n[i] - n[i - 1]) >= 20); });
+test('the gap puts the stat furthest from scratch first, scales nine holes, and refuses impossible rounds', () => { const R = (date, round) => ({ date, games: { round } }), g = gap([R('2026-12-01', { par: '72', gir: '10', ud: '4', dbl: '3', tp: '1' }), R('2026-12-02', { par: 36, gir: 5, dbl: 0 })]); assert.equal(g[0].k, 'dbl'); assert.equal(g[0].v, 2); assert.ok(Math.abs(g.find(x => x.k === 'gir').v - 100 * 15 / 27) < 1e-9); assert.equal(g.find(x => x.k === 'ud').v, 50); assert.equal(gap([]).length, 0); assert.ok(roundError({ gir: 15, ud: 9 })); assert.ok(roundError({ par: 36, gir: 12 })); assert.ok(roundError({ par: 72 })); assert.equal(roundError({ gir: 0 }), ''); });
