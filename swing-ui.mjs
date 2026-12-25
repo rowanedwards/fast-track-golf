@@ -87,7 +87,7 @@ async function drop(rec) {
 // A record from the database. The newer one wins, and it is changed in place because the screen may be holding it.
 function receive(id, col, data) {
   const old = list.get(id), theirs = data.updated || 0;
-  if (!old) { const r = { ...data, id, col, synced: true }; list.set(id, r); return; }
+  if (!old) { const r = { ...data, id, col, synced: true }; list.set(id, r); local('rec', 'readwrite', q => q.put(r)); return; } // kept here too, so it still opens without signal
   if (theirs > (old.updated || 0)) { const cut = JSON.stringify(old.keys) !== JSON.stringify(data.keys) || old.view !== data.view; for (const k of Object.keys(old)) if (!(k in data)) delete old[k]; Object.assign(old, data, { id, col, synced: true }); if (cut) loaded.delete(id); local('rec', 'readwrite', q => q.put(old)); }
   else if (!old.synced) { Object.assign(old, { synced: true, sheets: data.sheets, thumb: data.thumb }); local('rec', 'readwrite', q => q.put(old)); }
   if (old.dirty) send(old);
