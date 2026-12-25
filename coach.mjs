@@ -47,16 +47,16 @@ export const FAULTS = {
   knee_hi: { w: 1.0, what: SETUP.knee.hi[0], cue: SETUP.knee.hi[1], good: 'Knee flex is good.' },
   headBack: { w: 1.0, what: 'Your head drifted back off the ball.', cue: 'Keep your head still and turn your shoulders around it.', good: 'Head stayed steady.' },
   sway: { w: 1.0, what: 'Your hips slid away from the target.', cue: 'Turn your trail hip behind you. No slide.', good: 'Hips turned without sliding.' },
-  hangBack: { w: 1.1, what: 'Your weight stayed on the back foot.', cue: 'Start down by pushing into your lead foot.', good: 'Weight got forward.' },
-  headFwd: { w: 0.9, what: 'Your head moved ahead of the ball.', cue: 'Stay behind the ball through the strike.', good: 'Head stayed behind the ball.' },
-  lift: { w: 1.0, what: 'You stood up through the strike.', cue: 'Keep your chest down until the ball has gone.', good: 'You stayed down through it.' },
+  hangBack: { w: 1.1, what: 'Your hips moved very little towards the target.', cue: 'Start down by pushing into your lead foot.', good: 'Hips moved towards the target.' },
+  headFwd: { w: 0.9, what: 'Your head moved towards the target.', cue: 'Stay behind the ball through the strike.', good: 'Less forward head movement.' },
+  lift: { w: 1.0, what: 'Your head rose near impact.', cue: 'Keep your chest down until the ball has gone.', good: 'You stayed down through it.' },
   dip: { w: 0.8, what: 'Your head dropped a lot.', cue: 'Stay tall as you turn back.', good: 'Head height stayed level.' },
   armBend: { w: 0.6, what: 'Your lead arm folded at the top.', cue: 'Shorter backswing, lead arm long.', good: 'Lead arm stayed long.' },
   standUp: { w: 1.1, what: 'You lost your posture coming down.', cue: 'Keep your chest over the ball through the strike.', good: 'Posture held.' },
   earlyExt: { w: 1.1, what: 'Your hips moved in towards the ball.', cue: 'Keep your backside back, as if against a wall.', good: 'Hips stayed back.' },
   tempoFast: { w: 0.5, what: 'That was rushed.', cue: 'Smooth back. Count one, two, then hit.', good: 'Tempo was smooth.' },
-  tempoSlow: { w: 0.4, what: 'Slow back, then a snatch from the top.', cue: 'Keep the backswing moving. One smooth pace.', good: 'Tempo was smooth.' },
-  finish: { w: 0.45, what: 'You fell out of the finish.', cue: 'Hold your finish, balanced on the lead foot, until the ball lands.', good: 'Balanced finish.' }
+  tempoSlow: { w: 0.4, what: 'Long backswing compared with the downswing.', cue: 'Keep the backswing moving. One smooth pace.', good: 'Tempo was smooth.' },
+  finish: { w: 0.45, what: 'The finish moved on camera.', cue: 'Hold your finish, balanced on the lead foot, until the ball lands.', good: 'Balanced finish.' }
 };
 
 export function setupCheck(P, view, club) {

@@ -1,3 +1,10 @@
+# 25 December 2026 · One drill and a retest
+- Five-shot practice uses repeated observations on misses, checks measurable solid shots and shows the relevant frames. When no movement stands out, use a contact drill. Carry the drill and solid count into a five-shot retest on this device.
+- Setup photos and Quick check include local, club-aware drill cards. Save one priority to the existing plan. Use the camera guides as screening estimates, not proof of a cause.
+- Find the strike between the backswing and finish. Reject unclear phases and mismatched camera views. Optional five-shot image feedback stays separate from the selected drill.
+- Replay uses the same drill cards and gives priority to repeated flags with the same camera view and club group. Show me and Save priority use the same selection. Extra observations stay collapsed. Skip finish judgements without enough late frames.
+- No data migration. Existing session, profile and game keys stay intact.
+
 # 23 December 2026, swing coach rebuilt around the replay (Claude, at Rowan's request)
 - New first screen: Film or Upload, one swing in, then the replay with the skeleton, one fix, a drill and anything else worth a look. No camera angle or key position to pick: the app works both out.
 - The replay is cut to the golfer and marks the problem on the body: red joints, a green line or ring where they should be. It pauses there. Tap any tip to jump to it. Slow motion, scrubbing, key positions, hand path.

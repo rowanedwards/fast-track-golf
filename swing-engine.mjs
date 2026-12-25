@@ -151,8 +151,8 @@ export const DRILLS = {
 };
 export const FAULT_NAMES = {
   stance_lo: 'Narrow stance', stance_hi: 'Wide stance', spine_lo: 'Too upright', spine_hi: 'Too bent over', knee_lo: 'Too much knee bend', knee_hi: 'Legs too straight',
-  headBack: 'Head drifts back', sway: 'Hips slide back', hangBack: 'Weight stays back', headFwd: 'Head goes past the ball', lift: 'Standing up at impact', dip: 'Head drops',
-  armBend: 'Lead arm folds', standUp: 'Losing posture', earlyExt: 'Hips move to the ball', tempoFast: 'Rushed swing', tempoSlow: 'Slow then snatched', finish: 'Off balance at the finish'
+  headBack: 'Head drifts back', sway: 'Hips slide back', hangBack: 'Limited hip shift', headFwd: 'Head moves forward', lift: 'Head rises near impact', dip: 'Head drops',
+  armBend: 'Lead arm folds', standUp: 'Losing posture', earlyExt: 'Hips move to the ball', tempoFast: 'Rushed swing', tempoSlow: 'Long backswing time', finish: 'Moving finish'
 };
 export const FAULT_PHASE = {
   stance_lo: 'address', stance_hi: 'address', spine_lo: 'address', spine_hi: 'address', knee_lo: 'address', knee_hi: 'address',
@@ -170,7 +170,7 @@ export function analyse(sw) {
   const c = new Coach(); c.club = sw.club || 'iron';
   const r = c.analyse({ addr: { t: A.t, torso: a.torso, view, hands: a.hands, hp: a.hp, sh: a.sh, nose: a.nose, spine: a.spine, P: A.P }, tStart: A.t, frames: fr, top, impact });
   const sign = view === 'face' ? r.tg : (Math.sign(a.hands.x - a.hp.x) || 1); // + = right-handed picture in both views
-  if (fr[fr.length - 1].t - impact.t < 1.05) { r.faults = r.faults.filter(f => f.k !== 'finish'); delete r.m.finishHeld; } // clip ended before the finish could be judged
+  if (fr[fr.length - 1].t - impact.t < 1.05 || fr.filter(x => x.t >= impact.t + 0.9 && x.f?.hands).length < 3) { r.faults = r.faults.filter(f => f.k !== 'finish'); delete r.m.finishHeld; } // clip ended before the finish could be judged
   return { view, sign, m: r.m, faults: r.faults.map(f => ({ k: f.k, sev: Math.round(f.sev * 100) / 100, phase: FAULT_PHASE[f.k] })) };
 }
 
@@ -183,8 +183,8 @@ export function measures(an, club = 'iron') {
     const s = SETUP.stance.r[club] || SETUP.stance.r.iron; add('stance', 'Stance width', m.stance, s[0], s[1], (m.stance || 0).toFixed(2) + '× shoulders', s[0] + ' to ' + s[1] + '×');
     add('headBack', 'Head at the top', m.headBack, -10, 13, dirn(m.headBack, 'back', 'forward'), 'within 6 cm');
     add('sway', 'Hip slide at the top', m.sway, -10, 10, dirn(m.sway, 'back', 'forward'), 'within 5 cm');
-    add('hangBack', 'Hips towards target at impact', m.shift, 8, 45, dirn(m.shift, 'forward', 'back'), 'tour irons about 12 cm');
-    add('headFwd', 'Head at impact', m.headFwd, -30, 11, dirn(m.headFwd, 'forward', 'back'), 'behind the ball');
+    add('hangBack', 'Hips towards target at impact', m.shift, 8, 45, dirn(m.shift, 'forward', 'back'), 'about 4–23 cm forward');
+    add('headFwd', 'Head at impact', m.headFwd, -30, 11, dirn(m.headFwd, 'forward', 'back'), 'within 6 cm forward');
     add('armBend', 'Lead arm at the top', m.leadArm, 135, 181, deg(m.leadArm), '135° or straighter');
   } else {
     const s = SETUP.spine.r[club] || SETUP.spine.r.iron, n = SETUP.knee.r[club] || SETUP.knee.r.iron;
@@ -193,9 +193,10 @@ export function measures(an, club = 'iron') {
     add('standUp', 'Posture lost by impact', m.spineLoss, -25, 10, m.spineLoss > 1 ? deg(m.spineLoss) : 'held', '10° or less');
     add('earlyExt', 'Hips towards the ball', m.hipsIn, -40, 10, dirn(m.hipsIn, 'in', 'back'), 'within 5 cm');
   }
+  add('dip', 'Head drop at the top', m.headDrop, -25, 14, dirn(m.headDrop, 'down', 'up'), 'within 7 cm down');
   add('lift', 'Head height at impact', m.headLift, -25, 9, dirn(m.headLift, 'up', 'down'), 'no more than 5 cm up');
   add('tempo', 'Tempo, back to down', m.tempo, 1.7, 4.6, (m.tempo || 0).toFixed(1) + ' : 1', 'tour about 3 : 1');
-  if (m.finishHeld != null) out.push({ k: 'finish', label: 'Finish', v: +m.finishHeld, lo: 1, hi: 1, ok: !!m.finishHeld, text: m.finishHeld ? 'held' : 'fell out of it', aim: 'hold until it lands' });
+  if (m.finishHeld != null) out.push({ k: 'finish', label: 'Finish', v: +m.finishHeld, lo: 1, hi: 1, ok: !!m.finishHeld, text: m.finishHeld ? 'held' : 'not held', aim: 'hold until it lands' });
   return out;
 }
 

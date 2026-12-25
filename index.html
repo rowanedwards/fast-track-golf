@@ -75,6 +75,8 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(min-width:600px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.frames{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
+.lesson{margin:16px 0;overflow-wrap:anywhere}.lesson small,.retest small{display:block;font-weight:600;color:var(--ok);margin-bottom:6px}
+.exercise,.retest{background:var(--green2);padding:14px;border-radius:12px;margin-top:12px}.exercise ol{margin:10px 0;padding-left:22px}.exercise li+li{margin-top:6px}.exercise b{display:block;border-top:1px solid var(--line);padding-top:10px}
 .practice-photo{max-width:100%;height:auto;display:block}
 .strike-row,.pair{display:grid;align-items:center;gap:5px}.strike-row{grid-template-columns:auto repeat(3,1fr);margin:6px 0}.strike-row button{padding:6px}.strike-row [aria-pressed=true]{background:var(--green);color:white}.pair{grid-template-columns:1fr 1fr}.pair figure,.card figure,figure.card{margin:0 0 12px}.phase-frame{overflow:hidden}.phase-frame img{display:block;width:300%;max-width:none}.stance-guide{background:#e5efe6;color:#183328;margin:12px 0;padding:18px 8%;display:flex;justify-content:space-between;position:relative}.stance-guide span{border-bottom:5px solid #294c3e}.stance-guide:before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:2px dashed #597065}.stance-guide i{position:absolute;left:55%;top:35%;width:16px;height:16px;border-radius:50%;background:white;border:2px solid #31543f}
 </style>
@@ -478,6 +480,101 @@ function setupMetrics(P,view,ball){
  m._wrongView=view==='Face on'?shx<tor*.3:shx>tor*.6;
  return m}
 const grpOf=c=>/dr|1w|wood|^\s*[35]w/i.test(c)?'driver':/wedge|pw|gw|sw|lw|\b(4[6-9]|5\d|6\d)\b/i.test(c)?'wedge':'iron';
+// One practice card per observation. These are experiments to test against contact.
+const drillBook={
+ stance_lo:['Narrow stance','Step-out drill','Add a little space between your heels, equally on each side. Mark the heel positions at the back of the mat.','Step away and find the marks again three times. Keep the ball in the same place.','Land it on the same target.'],
+ stance_hi:['Wide stance','Step-in drill','Move both heels in a little, keeping the ball in place. Mark the new heel positions at the back of the mat.','Step out and rebuild that width three times before hitting.','Land it on the same target.'],
+ stilt_lo:['Trail shoulder looks high','Split-grip reset','Take your stance with the lead hand on the club. Slide the other hand into place below it.','Let the trail shoulder settle slightly lower. Rebuild the grip three times without sliding sideways.','Start it over your chosen spot.'],
+ stilt_hi:['Shoulders look steep','Level then grip','Stand tall with shoulders level and feet set. Hinge forward, then put the trail hand on the grip.','Allow just the tilt needed to reach the grip. Step out and repeat three times.','Start it over your chosen spot.'],
+ head_lo:['Head looks forward at setup','Centre check','Film face on. Move your head slightly towards the back foot without moving the ball.','Check the frame against your stance centre. Step out and repeat three times.','Find the middle of the face.'],
+ head_hi:['Head looks far back at setup','Centre check','Film face on. Bring your head a little towards the target without moving the ball.','Check the frame against your stance centre. Step out and repeat three times.','Find the middle of the face.'],
+ ball_lo:['Ball looks too far back','Ball-position ladder','Keep your feet in place. Move the ball one ball-width towards the target.','Step away and rebuild the same setup three times using a mark on the mat.','Find the middle of the face.'],
+ ball_hi:['Ball looks too far forward','Ball-position ladder','Keep your feet in place. Move the ball one ball-width towards your back foot.','Step away and rebuild the same setup three times using a mark on the mat.','Find the middle of the face.'],
+ spine_lo:['Upright setup','Hip hinge reset','Stand tall with soft knees. Hinge from the hips a little more until the club rests on the mat.','Let the arms hang freely. Stand up and repeat three times.','Return the club to the same spot.'],
+ spine_hi:['Deep forward bend','Stand and reset','Stand tall, then hinge a little less. Let your arms hang as the club settles.','Step towards the ball if needed. Step out and repeat three times.','Return the club to the same spot.'],
+ knee_lo:['Deep knee bend','Tall-to-ready drill','Stand a little taller. Soften the knees just enough to feel balanced.','Hinge to the ball without squatting. Reset three times.','Find the centre of the clubface.'],
+ knee_hi:['Very little knee bend','Soft-knee reset','Start tall, then flex the knees slightly until you feel balanced over both feet.','Set the club behind the ball. Stand up and rebuild three times.','Find the centre of the clubface.'],
+ arms_lo:['Hands tucked in','Arm-hang test','Take your trail hand off the grip and let it hang. If it hangs beyond the grip, move back slightly.','Reset three times until the hand can swing back onto the grip easily.','Find the centre of the face.'],
+ arms_hi:['Reaching for the ball','Arm-hang test','Take your trail hand off the grip. If it hangs closer to you than the grip, step a little closer to the ball.','Reset three times until the hand can swing back onto the grip easily.','Find the centre of the face.'],
+ sway:['Hips slide back on the backswing','Pocket turn','Cross your arms with no club. Imagine a line just outside your back hip.','Make five slow turns, moving your back pocket behind you while staying inside the line.','Swing through to the target.'],
+ lift:['Head rises near impact','Brush the mark','Choose a mark on the mat as an imaginary ball. Make three slow waist-high swings.','Brush the mat at the same mark each time. Add a ball and keep that short swing.','Brush the mat just past the ball.'],
+ dip:['Head drops in the backswing','Turn in a window','Use your camera and note your starting head height against the background.','Make three slow half swings with a smaller change in height. Check the replay between turns.','Sweep through the same spot.'],
+ standUp:['Less forward bend near impact','Turn through the gate','Cross your arms without a club and take your setup. Imagine the line of your shoulders pointing down towards the mat.','Turn slowly through impact five times while keeping that slope. Follow through freely.','Send the ball through your target window.'],
+ earlyExt:['Hips move towards the ball','Wall turns','Away from the ball, with no club, stand in golf posture with your backside lightly touching a wall.','Turn slowly so the back pocket brushes the wall, then the front pocket. Repeat five times and move clear of the wall.','Send it through your target window.'],
+ headBack:['Head moves away from the target','Centred turn','Make three slow turns with your arms crossed. Use a face-on replay to check the starting position of your cap.','Shorten the turn slightly if your cap travels well beyond your back foot. Make three easy swings.','Find the middle of the face.'],
+ headFwd:['Head moves towards the target','Half-swing checkpoint','Film three waist-high swings face on. Compare your head position at setup and contact.','Try a smaller move towards the target as you swing through. Let your head turn freely.','Start it over your spot.'],
+ hangBack:['Limited hip movement towards target','Step and swing','With no club, start with feet together. As you turn back, take a small step towards the target with your front foot.','Turn through to a balanced finish. Repeat three times, then hit from a normal stance.','Swing through to the target.'],
+ armBend:['Lead arm bends at the top','Short backswing pause','Make three slow swings with a shorter backswing. Pause before the front elbow folds sharply.','Keep the arm relaxed as you turn through. Try the same length with a ball.','Trace a wide arc with the clubhead.'],
+ tempoFast:['Short backswing time','Count to three','Make three easy swings. Count one and two while taking the club back, then three through the strike.','Try the same rhythm with a ball. Check using an evenly timed clip.','Let the club swing smoothly.'],
+ tempoSlow:['Long backswing time','Continuous swings','Make three waist-high swings without a ball, letting the club change direction smoothly.','Set up to a ball and repeat the rhythm. Check using an evenly timed clip.','Keep the club moving.'],
+ finish:['Finish moves on camera','Hold the finish','Make three easy swings and finish facing the target. Hold each finish for a comfortable count of three.','Repeat with a ball, keeping the full finish in the recording.','Watch it land from the finish.'],
+ contact:['Inconsistent contact','Brush the line','Pick a line across the mat. Without a ball, make three half swings that first brush the mat just beyond the line.','Place a ball on the line. Hit five waist-high 7-irons to one target.','Ball first, then brush the mat.'],
+ repeat:['Five solid strikes','Call your strike','Keep the setup that worked. Choose one target and hit five more balls.','Call each strike before looking at the simulator. Check the result after five.','Land it on your target.']
+};
+const lesson=(id,why,tag)=>{const [fix,name,a,b,cue]=drillBook[id];return {id,fix,name,steps:[a,b],cue,drill:a+' '+b,why,tag}};
+const noise={stance:.12,stilt:4,head:8,ball:8,spine:4,knee:4,arms:8};
+const metricText=(k,v)=>v.toFixed(GUIDE[k].d)+' '+GUIDE[k].u;
+function addressFindings(m,grp){
+ if(!m||m._wrongView)return [];
+ const out=[];
+ for(const k of Object.keys(GUIDE)){
+  const v=m[k],side=judge(k,v,grp);
+  if(!side||side==='ok')continue;
+  const [lo,hi]=MODEL[k].r[grp],score=Math.max(lo-v,v-hi)/noise[k];
+  if(score>=1)out.push({id:k+'_'+side,score,why:GUIDE[k].n+' was '+metricText(k,v)+'. The '+grp+' guide is '+lo+'–'+hi+' '+GUIDE[k].u+'.'});
+ }
+ return out.sort((a,b)=>b.score-a.score)
+}
+function setupLesson(m,grp){
+ const f=addressFindings(m,grp)[0];
+ return f?lesson(f.id,f.why,'Setup · one photo'):null
+}
+function movementFindings(track,view){
+ const out=[],top=track?.find(r=>r.label==='Top'),imp=track?.find(r=>r.label==='Impact'),addr=track?.find(r=>r.label==='Address');
+ function add(id,v,limit,label,unit='% of torso length'){
+  if(Number.isFinite(v)&&v>=limit)out.push({id,score:v/limit,why:label+' by about '+Math.round(v)+unit+' compared with setup.'})
+ }
+ // Conservative screening thresholds, with room for camera noise.
+ if(top?.reliable?.headDown)add('dip',top.headDown,22,'Head dropped at the top');
+ if(imp?.reliable?.headDown)add('lift',-imp.headDown,17,'Head rose near impact');
+ if(view==='Face on'&&top?.reliable?.sway)add('sway',top.sway,18,'Hips moved towards the back foot at the top');
+ if(view==='Down the line'&&imp?.reliable?.hipsIn)add('earlyExt',imp.hipsIn,18,'Hips moved towards the ball near impact');
+ if(view==='Down the line'&&imp?.reliable?.spine&&addr)add('standUp',addr.spine-imp.spine,15,'Forward bend decreased near impact','°');
+ return out
+}
+function swingFindings(m,grp,track,view){
+ if(!m||m._wrongView)return [];
+ return [...addressFindings(m,grp),...movementFindings(track,view)].sort((a,b)=>b.score-a.score)
+}
+function quickLesson(r,track){
+ if(!r||r.noTrack||r.m._wrongView)return null;
+ const f=swingFindings(r.m,r.grp,track,r.view)[0];
+ if(!f)return null;
+ return clubLesson(f.id,f.why,'One swing · check on video',r.grp)
+}
+function clubLesson(id,why,tag,grp){
+ const l=lesson(id,why,tag);
+ if(grp==='driver'&&id==='lift'){
+  l.name='Tee-height rehearsal';l.steps=['Set a tee at your usual height. Make three slow sweeps past the tee without a ball.','Add the ball and make a smooth swing at the same height.'];l.drill=l.steps.join(' ');l.cue='Sweep through the tee.';
+ }
+ return l
+}
+function lessonBody(l){
+ return '<div class="lesson"><small>'+esc(l.tag)+'</small><h2>'+esc(l.fix)+'</h2><p>'+esc(l.why)+'</p><div class="exercise"><h3>'+esc(l.name)+'</h3><ol>'+l.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol><b>'+esc(l.cue)+'</b></div></div>'
+}
+function testCard(l,origin){
+ const phase=l.id.includes('_')?'Address':['sway','dip'].includes(l.id)?'Top':'Impact';
+ const f=origin==='quick'&&sw.frames.find(x=>x.label===phase);
+ const frame=f?'<details><summary>See estimated '+phase.toLowerCase()+'</summary><img class="practice-photo" src="'+esc(f.ov||f.url)+'" alt="'+phase+' frame"></details>':'';
+ return lessonBody(l)+frame+'<p>Try five shots with the same club and target. Count solid strikes and film again from the same angle.</p><button class="go" data-act="lessonprio" data-from="'+origin+'">Make this my priority</button>'
+}
+async function saveLesson(l){
+ if(!l)return;
+ localProfileEdits.add('priority');for(const k in priorityForm)delete priorityForm[k];
+ profile.priority={fault:l.fix,drill:l.drill||'',outside:l.cue||'',body:'',since:today()};
+ await saveProfile();toast('Priority saved to your plan')
+}
+
 const trialKey='ftg-address-trial';
 let trial=LS.get(trialKey)||{};
 function trialResult(t){
@@ -491,7 +588,7 @@ function trialHTML(){
  <p id="trial-result" aria-live="polite">${esc(trialResult(trial))}</p><button data-act="trialsave">Add test to session</button></div>`
 }
 function setupHTML(){
- const m=st.P?setupMetrics(st.P,st.view,st.ball):null;const ref=(profile.setupRef||{})[st.view+'|'+st.grp];
+ const m=st.P?setupMetrics(st.P,st.view,st.ball):null;const l=setupLesson(m,st.grp),ref=(profile.setupRef||{})[st.view+'|'+st.grp];
  return `<div class="card"><h2>Setup check</h2><p class="mute">Pick a start line and a spot on it just ahead of the ball. Aim the clubface at that spot first, then set your feet for the intended shot. For a stock iron, check where the ball sits between your feet. Use a separate reference for the driver.</p><p class="mute">Tripod at hand height. Face on: directly opposite your hands, square to the target line. Down the line: behind the hands, lens parallel to your target line. Keep the whole club and both feet in frame.</p>
  <div class="chips" style="margin-top:8px">${['Face on','Down the line'].map(v=>`<button class="sm ${st.view===v?'on':''}" data-act="stview" data-v="${v}">${v}</button>`).join('')}</div>
  <div class="chips" style="margin-top:8px">${[['driver','Driver'],['iron','Iron'],['wedge','Wedge']].map(([k,l])=>`<button class="sm ${st.grp===k?'on':''}" data-act="stgrp" data-g="${k}">${l}</button>`).join('')}</div>
@@ -501,10 +598,10 @@ function setupHTML(){
  ${st.over?`<img id="st-img" src="${st.over}" alt="Your setup with the tracked skeleton" style="width:100%;border-radius:10px;margin-top:6px;display:block;cursor:crosshair">
  ${st.view==='Face on'?`<p class="mute">${st.ball?'Ball marked. Tap again to move it.':'Tap the ball in the photo to check ball position.'}</p>`:''}`:''}
  ${m&&m._wrongView?'<p class="warn">Camera angle looks inconsistent with the selected view. Check the selector or retake the photo before comparing.</p>':''}
- ${m&&!m._wrongView?`<ul class="list" style="margin-top:8px">${Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const g=GUIDE[k],rv=ref?.m?.[k],j=judge(k,m[k],st.grp),r=MODEL[k]?.r[st.grp];
-  return `<li style="align-items:flex-start"><div><b>${g.n}</b><br><small>Model ${r?r[0]+' to '+r[1]:'–'} ${g.u}${Number.isFinite(rv)?` · your reference ${rv.toFixed(g.d)}`:''}</small>${j&&j!=='ok'?`<p style="margin:4px 0 0">${esc(MODEL[k][j])}</p>`:''}</div>
-  <div style="text-align:right;flex:none"><span class="num" style="font-size:26px">${m[k].toFixed(g.d)}</span><br>${j?`<span class="pill" style="${j==='ok'?'':'background:var(--flag);color:#fff'}">${j==='ok'?'Matches model':'Adjust'}</span>`:''}</div></li>`}).join('')}</ul>
- <p class="mute">The model is the typical tour-style address for this club: copy it first. Numbers from a phone photo can be a few degrees out, so fix the big misses and ignore the near ones. Save a reference only after a swing where the sim numbers were good.</p>
+ ${m&&!m._wrongView?`${l?testCard(l,'setup'):'<p>No clear setup change from this photo. Check the other angle or film five shots.</p>'}<details><summary>Setup measurements</summary><ul class="list" style="margin-top:8px">${Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const g=GUIDE[k],rv=ref?.m?.[k],j=judge(k,m[k],st.grp),r=MODEL[k]?.r[st.grp];
+  return `<li style="align-items:flex-start"><div><b>${g.n}</b><br><small>Model ${r?r[0]+' to '+r[1]:'–'} ${g.u}${Number.isFinite(rv)?` · your reference ${rv.toFixed(g.d)}`:''}</small></div>
+  <div style="text-align:right;flex:none"><span class="num" style="font-size:26px">${m[k].toFixed(g.d)}</span><br>${j?`<span class="pill" style="${j==='ok'?'':'background:var(--flag);color:#fff'}">${j==='ok'?'In range':'Outside guide'}</span>`:''}</div></li>`}).join('')}</ul>
+ <p class="mute">These are approximate guides. Small differences can come from the camera angle.</p></details>
  <div class="btns"><button class="go" data-act="stref">Save as my reference setup</button><button data-act="stsave">Add to today's session</button>${sample&&imgMax?`<button class="pri" data-act="stask">Ask Claude about this setup</button>`:''}</div><div id="st-out" class="coach">${esc(st.ask||'')}</div>`:''}
  <details style="margin-top:12px"><summary>What the camera can't check</summary><p>Grip, clubface aim and exact alignment to the target don't show reliably on a phone photo. Check those with a club or alignment stick on the ground, and use the sim's start line and face numbers.</p></details></div>`}
 async function runSetup(src){
@@ -561,6 +658,35 @@ function loadClip(file){return new Promise((res,rej)=>{
  v.addEventListener('error',()=>{clearTimeout(to);fail('This video format could not be read here.')},{once:true});
  v.src=URL.createObjectURL(file)})}
 async function grabAt(v,t){await seek(v,t);const c=await toCanvas(v);return c}
+// Find hands rising, falling to contact and rising again. The finish can be higher than the top.
+function quickPhases(ok){
+ const rows=ok.filter(x=>vis(x.P,11,12,23,24)).map(x=>{
+  const hip=mid(x.P[23],x.P[24]),sh=mid(x.P[11],x.P[12]);
+  return {x,h:(hip.y-x.y)/Math.max(1,Math.hypot(sh.x-hip.x,sh.y-hip.y))}
+ });
+ let best;
+ for(let i=2;i<rows.length-1;i++){
+  const low=rows[i];
+  if(low.h>.25||low.h>rows[i-1].h||low.h>rows[i+1].h)continue;
+  let top=i,fin=i;
+  for(let a=i-1;a>=0;a--){
+   if(rows[a].h>rows[top].h)top=a;
+   if(rows[top].h>.4&&rows[a].h<rows[top].h-.5)break
+  }
+  for(let b=i+1;b<rows.length;b++){
+   if(rows[b].h>rows[fin].h)fin=b;
+   if(rows[fin].h>.4&&rows[b].h<rows[fin].h-.4)break
+  }
+  if(rows[top].h<.4||rows[fin].h<.4)continue;
+  let ad=top-1;
+  while(ad>=0&&rows[ad].h>.05)ad--;
+  if(ad<0)continue;
+  while(ad>0&&rows[ad-1].h<rows[ad].h-.035)ad--;
+  const speed=(rows[top].h-low.h)/(low.x.t-rows[top].x.t);
+  if(!best||speed>=best.speed*.9)best={speed,addr:rows[ad].x,top:rows[top].x,imp0:low.x,fin:rows[fin].x}
+ }
+ return best
+}
 function handsY(P){const w=[15,16].filter(i=>P[i].v>.3);return w.length?w.reduce((a,i)=>a+P[i].y,0)/w.length:null}
 const legacySwing=sw,legacyQuick=qk;
 async function runQuick(file,sw=legacySwing,qk=legacyQuick,window=null){
@@ -580,15 +706,12 @@ async function runQuick(file,sw=legacySwing,qk=legacyQuick,window=null){
   const N=Math.min(36,Math.max(16,Math.round(D*8))),scan=[];
   for(let i=0;i<N;i++){say(`Finding your swing… ${Math.round(i/N*100)}%`);const t=D*i/(N-1);const c=await grabAt(v,offset+t);const P=await detect(c,()=>{});scan.push({t,P,y:P?handsY(P):null,c})}
   const ok=scan.filter(s=>s.y!=null);if(ok.length<4)throw new Error('Could not see you clearly. Film the whole body in good light, then try again.');
-  // top = hands highest; address = lowest hands before top (earliest still point); impact = lowest hands after top; finish = last
-  const top=ok.reduce((a,b)=>b.y<a.y?b:a);
-  const pre=ok.filter(s=>s.t<top.t),post=ok.filter(s=>s.t>top.t);
-  if(!pre.length||!post.length)throw new Error('The clip should start before you take the club back and end after the finish.');
-  const maxPre=Math.max(...pre.map(s=>s.y)),addr=pre.find(s=>s.y>=maxPre-(maxPre-top.y)*.08)||pre[0];
-  const imp0=post.reduce((a,b)=>b.y>a.y?b:a);const fin=post[post.length-1];
+  const found=quickPhases(ok);
+  if(!found)throw new Error('Could not separate the backswing from the finish. Include a pause at setup, the full swing and the finish.');
+  const {addr,top,imp0,fin}=found;
   // 2. refine impact: finer look around the coarse estimate
   const dt=D/(N-1);let imp=imp0;
-  for(let k=-2;k<=2;k++){if(!k)continue;const t=imp0.t+k*dt/3;if(t<=top.t||t>=D)continue;say('Pinning down impact…');const c=await grabAt(v,offset+t);const P=await detect(c,()=>{});const y=P?handsY(P):null;if(y!=null&&y>imp.y)imp={t,P,y,c}}
+  for(let k=-2;k<=2;k++){if(!k)continue;const t=imp0.t+k*dt/3;if(t<=top.t||t>=fin.t||t>=D)continue;say('Pinning down impact…');const c=await grabAt(v,offset+t);const P=await detect(c,()=>{});const y=P?handsY(P):null;if(y!=null&&y>imp.y)imp={t,P,y,c}}
   const near=(t)=>ok.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
   const keys=[['Address',addr],['Takeaway',near((addr.t+top.t)/2)],['Top',top],['Delivery',near((top.t+imp.t)/2)],['Impact',imp],['Finish',fin]];
   // 3. frames with skeletons
@@ -598,15 +721,21 @@ async function runQuick(file,sw=legacySwing,qk=legacyQuick,window=null){
    const ob=await new Promise(r=>o.toBlob(r,'image/jpeg',.85));sw.frames.push({label,blob:raw,url:URL.createObjectURL(raw),ov:URL.createObjectURL(ob),t:s.t,P:s.P})}
   // 4. numbers
   const P0=addr.P,hp0=mid(P0[23],P0[24]),shw=Math.hypot(mid(P0[11],P0[12]).x-hp0.x,mid(P0[11],P0[12]).y-hp0.y)||1,dir=1;
+  const ballDir=Math.sign(mid(P0[11],P0[12]).x-hp0.x);
+  const trailDir=Math.sign(P0[lefty()?27:28].x-P0[lefty()?28:27].x);
   sw.track=sw.frames.map(f=>{const P=f.P;if(!P)return{label:f.label,miss:true};const hp=mid(P[23],P[24]),sh=mid(P[11],P[12]);
-   return{label:f.label,reliable:{hips:vis(P0,11,12,23,24)&&vis(P,23,24),headDown:vis(P0,0,11,12,23,24)&&vis(P,0)},headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
+   return{label:f.label,sway:(hp.x-hp0.x)*trailDir/shw*100,reliable:{hipsIn:!!ballDir&&vis(P0,11,12,23,24)&&vis(P,23,24),sway:!!trailDir&&vis(P0,11,12,23,24,27,28)&&vis(P,23,24),spine:vis(P0,11,12,23,24)&&vis(P,11,12,23,24),hips:vis(P0,11,12,23,24)&&vis(P,23,24),headDown:vis(P0,0,11,12,23,24)&&vis(P,0)},headSide:(P[0].x-P0[0].x)*dir/shw*100,headDown:(P[0].y-P0[0].y)/shw*100,hips:(hp.x-hp0.x)*dir/shw*100,spine:tiltV(hp,sh)}});
   const grp=grpOf(sw.club),m=setupMetrics(P0,sw.view,null),ref=(profile.setupRef||{})[sw.view+'|'+grp];
   const tol=k=>GUIDE[k].u==='°'?4:GUIDE[k].u==='×'?0.12:8;
   const setupIssues=Object.keys(GUIDE).filter(k=>Number.isFinite(m[k])).map(k=>{const j=judge(k,m[k],grp),d=ref&&ref.m&&Number.isFinite(ref.m[k])?m[k]-ref.m[k]:null;return{k,n:GUIDE[k].n,v:m[k],j,r:MODEL[k]?.r[grp],fix:j&&j!=='ok'?MODEL[k][j]:'',d,off:d!=null&&Math.abs(d)>tol(k)}});
   sw.trackUnit='torso';qk.res={view:sw.view,club:sw.club,grp,m,ref,setupIssues,tempo:(top.t-addr.t)/Math.max(.001,imp.t-top.t),at:Date.now()};
   say('');render();
-  // 5. one fix from Claude
-  if(qk===legacyQuick&&sample&&imgMax)await quickFix();
+  // 5. Use the local drill when a measurement stands out.
+  if(qk===legacyQuick){
+   const l=quickLesson(qk.res,sw.track);
+   if(l)sw.analysis={summary:l.fix+'. '+l.why,drill:l.drill,outsideCue:l.cue,confidence:'low'};
+   else if(!m._wrongView&&sample&&imgMax)await quickFix()
+  }
  }catch(e){console.error(e);qk.err=e?.message||String(e);say('')}
  finally{if(v){URL.revokeObjectURL(v.src);v.remove()}qk.busy=false;render()}}
 async function quickFix(){
@@ -622,34 +751,37 @@ ${r.noTrack?'No skeleton tracking was available for this clip: the frames are ev
 Current priority: ${JSON.stringify(profile.priority||null)}. Recent sim data: ${JSON.stringify(recent?brief(recent):{})}
 Pick the single change most likely to improve the next strike. If the current priority still applies, stick with it. Ignore movements of a few % (camera noise).
 Reply with ONLY JSON: {"fix":"the one change, max 12 words","why":"one sentence linking it to what you saw","cue":"an outside cue to think about over the ball, max 8 words","drill":"one rehearsal to do before the next ball, max 20 words","good":"one thing that looked good, max 12 words","confidence":"low|medium|high"}`,{images:fr.map(f=>f.blob),modelTier:'default',cache:false});
+  if(r!==qk.res)return;
+  if(![a?.fix,a?.drill,a?.why,a?.cue].every(v=>typeof v==='string'&&v.trim()))throw Error('Incomplete coaching note');
   qk.fix=a;sw.analysis={summary:a.fix+'. '+(a.why||''),drill:a.drill,outsideCue:a.cue,confidence:a.confidence}}
- catch(e){qk.fix={err:errText(e)}}
+ catch(e){if(r===qk.res)qk.fix={err:errText(e)}}
  render()}
 function quickHTML(){
- const r=qk.res,f=qk.fix;
+ const r=qk.res,f=qk.fix,l=quickLesson(r,sw.track);
  const top=`<div class="card hero"><h2 style="margin:0 0 6px">Check my last swing</h2><p class="mute">Film with the phone's camera, walk over, tap the button and pick the clip. The app finds address, top and impact, tracks your skeleton and gives you one fix.</p>
  <div class="chips" style="margin-top:8px">${['Down the line','Face on'].map(v=>`<button class="sm" data-act="qkview" data-v="${v}" style="${sw.view===v?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.view===v}">${v}</button>`).join('')}</div>
  <div class="chips" style="margin-top:8px">${['Driver','7 iron','Wedge'].map(c=>`<button class="sm" data-act="qkclub" data-c="${c}" style="${sw.club===c?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.club===c}">${c}</button>`).join('')}</div>
  <div class="btns"><label class="btn pri" for="qk-file" style="margin:0;display:inline-flex;align-items:center;background:var(--flag);border-color:var(--flag);color:#fff;font-size:18px;min-height:56px;padding:12px 22px">${qk.busy?'Working…':'Check my last swing'}</label><input id="qk-file" type="file" accept="video/*" hidden ${qk.busy?'disabled':''}></div>
  <p id="qk-step" style="margin-top:8px;font-weight:600">${esc(qk.step)}</p>${qk.err?`<p style="color:#ffd2cf">${esc(qk.err)}</p>`:''}</div>`;
  if(!r)return top+`<p class="mute">Tip: one swing per clip, whole body and feet in frame, slow motion on. The first check downloads the body tracker (about 25 MB).</p>`;
- const fixCard=f?f.loading?`<div class="card"><h2>Your fix</h2><p class="mute">Claude is looking at the swing… about 20 to 40 seconds.</p></div>`
+ const fixCard=r.m._wrongView?'<div class="card">Check the camera angle and film again before trying a change.</div>':l?'<section class="card">'+testCard(l,'quick')+'</section>':f?f.loading?`<div class="card"><h2>Your fix</h2><p class="mute">Claude is looking at the swing… about 20 to 40 seconds.</p></div>`
   :f.err?`<div class="card"><h2>Your fix</h2><p class="warn">${esc(f.err)}</p><div class="btns"><button data-act="qkfix">Try again</button></div></div>`
   :`<div class="card" style="border:2px solid var(--flag)"><small>Next ball, change one thing</small><h1 style="margin:6px 0">${esc(f.fix)}</h1><p>${esc(f.why||'')}</p>
    <p class="prio" style="margin-top:10px"><b>Think:</b> ${esc(f.cue||'')}</p><p><b>Rehearse first:</b> ${esc(f.drill||'')}</p>${f.good?`<p class="mute">Good: ${esc(f.good)}</p>`:''}
    <small>Confidence: ${esc(f.confidence||'–')}</small><div class="btns"><button class="go sm" data-act="qkprio">Make this my priority</button><button class="sm" data-act="attach">Save to today's session</button></div></div>`
-  :(sample&&imgMax?`<div class="btns"><button class="pri" data-act="qkfix">Get my fix from Claude</button></div>`:'<p class="mute">Claude is not available in this view, so use the numbers below.</p>');
+  :(sample&&imgMax?`<div class="btns"><button class="pri" data-act="qkfix">Get my fix from Claude</button></div>`:'<p class="mute">No clear change to recommend from this clip. Try the other angle or track five strikes.</p>');
  const t=sw.track||[],ok=t.filter(x=>!x.miss),mx=k=>ok.length?Math.max(...ok.slice(0,5).map(x=>Math.abs(x[k]))):0;
  const sp=ok.length?ok.find(x=>x.label==='Impact')?.spine-ok[0].spine:null;
+ if(r.m._wrongView)return top+fixCard;
  return top+fixCard+`<div class="card"><h2>What the skeleton shows</h2>
  <div class="frames">${sw.frames.map(fr=>`<figure><img alt="${esc(fr.label)}" src="${fr.ov||fr.url}"><figcaption>${esc(fr.label)}</figcaption></figure>`).join('')}</div>
-${r.noTrack?'<p class="warn" style="margin-top:10px">The body tracker could not run on this device, so there are no measurements. Claude still coaches from the frames.</p>':` <div class="kpis" style="margin-top:12px"><div class="kpi"><small>Head moved</small><div class="num">${fx(mx('headSide'))}%</div><small>sideways, % of torso</small></div>
+${r.noTrack?'<p class="warn" style="margin-top:10px">The body tracker could not run on this device, so there are no measurements. Image coaching depends on availability.</p>':` <div class="kpis" style="margin-top:12px"><div class="kpi"><small>Head moved</small><div class="num">${fx(mx('headSide'))}%</div><small>sideways, % of torso</small></div>
  <div class="kpi"><small>Hip sway</small><div class="num">${fx(mx('hips'))}%</div><small>of torso length</small></div>
  <div class="kpi"><small>Spine angle</small><div class="num">${sp==null||isNaN(sp)?'–':(sp>0?'+':'')+fx(sp)+'°'}</div><small>address to impact</small></div>
  <div class="kpi"><small>Tempo</small><div class="num">${fx(r.tempo,1)}:1</div><small>back : down (tour ≈ 3)</small></div></div>
  <h3 style="margin-top:14px">Setup at address vs the model</h3>
- <ul class="list">${r.setupIssues.map(i=>`<li style="align-items:flex-start"><div><b>${esc(i.n)}</b><br><small>Model ${i.r?i.r[0]+' to '+i.r[1]:'–'}${i.d!=null?` · vs your reference ${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}`:''}</small>${i.fix?`<p style="margin:4px 0 0">${esc(i.fix)}</p>`:''}</div>
- <div style="text-align:right;flex:none"><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}</span><br>${i.j?`<span class="pill" style="${i.j==='ok'?'':'background:var(--flag);color:#fff'}">${i.j==='ok'?'Matches model':'Adjust'}</span>`:''}</div></li>`).join('')}</ul>
+ <ul class="list">${r.setupIssues.map(i=>`<li style="align-items:flex-start"><div><b>${esc(i.n)}</b><br><small>Model ${i.r?i.r[0]+' to '+i.r[1]:'–'}${i.d!=null?` · vs your reference ${i.d>0?'+':''}${fx(i.d,GUIDE[i.k].d)}`:''}</small></div>
+ <div style="text-align:right;flex:none"><span class="num" style="font-size:22px">${fx(i.v,GUIDE[i.k].d)}</span><br>${i.j?`<span class="pill" style="${i.j==='ok'?'':'background:var(--flag);color:#fff'}">${i.j==='ok'?'In range':'Outside guide'}</span>`:''}</div></li>`).join('')}</ul>
 `}
  <small>2D phone video: treat a few % or degrees as noise. Tempo needs real-time or evenly slowed video.</small>
  ${f&&f.fix?'':`<div class="btns"><button class="sm" data-act="attach">Save to today's session</button></div>`}</div>`}
@@ -658,18 +790,67 @@ const setKey='ftg-five-shot-practice';
 const freshSet=()=>({shots:[],grip:'',cue:null});
 let practice=LS.get(setKey)||freshSet(),practiceBusy=false,practiceError='',practiceStatus='';
 function keepPractice(){LS.set(setKey,practice)}
-function measuredCue(){
- const counts={};
- for(const shot of practice.shots)for(const issue of shot.issues){
-  if(issue.j==='hi'||issue.j==='lo'){const key=issue.k+'|'+issue.j;counts[key]=(counts[key]||0)+1}
- }
- const best=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
- if(best&&best[1]>=3){const [k,side]=best[0].split('|');return {fix:MODEL[k][side],why:GUIDE[k].n+' was '+(side==='hi'?'above':'below')+' the approximate 7-iron address range on '+best[1]+' of five shots.',drill:'Rehearse the change at address, then film the next five from the same spot.'}}
- return {fix:'Repeat your address routine.',why:'The five clips did not establish a repeated setup change from the available measurements.',drill:'Pick a target, aim the clubface, then set your feet. Check whether your next five start on that line.'}
-}
 const strikes=['Solid','Thin','Heavy'];
 const allMarked=()=>practice.shots.length===5&&practice.shots.every(s=>strikes.includes(s.strike));
 let reviewVersion=0;
+function shotFindings(s){
+ if(!s.tracked||s.wrongView)return [];
+ const m=Object.fromEntries((s.issues||[]).map(x=>[x.k,x.v]));
+ return swingFindings(m,'iron',s.movement,'Face on')
+}
+function solidCount(shots){return shots.filter(s=>s.strike==='Solid').length}
+function fiveLesson(shots){
+ const n=solidCount(shots),miss=shots.length-n;
+ if(!miss)return lesson('repeat','All five felt solid. Check whether you can repeat the contact.','Keep this setup');
+ const rows=shots.map((s,i)=>({i,strike:s.strike,findings:shotFindings(s)}));
+ const groups=new Map();
+ for(const r of rows)for(const f of r.findings){
+  if(!groups.has(f.id))groups.set(f.id,[]);
+  groups.get(f.id).push({...f,i:r.i,strike:r.strike})
+ }
+ const ranked=[];
+ for(const [id,hits] of groups){
+  const bad=hits.filter(x=>x.strike!=='Solid'),good=hits.length-bad.length;
+  // Never use a missing observation as evidence that a solid swing had no fault.
+  const refs=shots.flatMap((s,i)=>s.strike==='Solid'&&observable(s,id)?[i]:[]);
+  const linked=refs.length>=2&&bad.length>=2&&!good;
+  if(!linked&&(bad.length<3||good))continue;
+  const pick=bad.slice().sort((a,b)=>b.score-a.score)[Math.floor(bad.length/2)];
+  const evidence='Seen on shots '+bad.map(x=>x.i+1).join(', ')+' ('+bad.map(x=>x.strike.toLowerCase()).join(', ')+')'+(linked?', absent on '+refs.length+' tracked solid strikes.':'.')+' Shot '+(pick.i+1)+' — '+pick.why;
+  ranked.push({...lesson(id,evidence,linked?'Miss pattern · test this first':'Repeated on misses'),linked,count:bad.length,score:pick.score,example:pick.i,reference:refs[0]})
+ }
+ if(ranked.length)return ranked.sort((a,b)=>Number(b.linked)-Number(a.linked)||b.count-a.count||b.score-a.score)[0];
+ const thin=shots.filter(s=>s.strike==='Thin').length;
+ const reason=shots.every(s=>!s.tracked)?'No body tracking.':shots.some(s=>s.wrongView)?'Check the face-on camera angle.':'No clear movement pattern separates the misses.';
+ const l=lesson('contact',thin+' thin and '+(miss-thin)+' heavy. '+reason+' Test contact before changing your setup.','Strike check');
+ l.fix=thin===miss?'Thin contact':thin===0?'Heavy contact':'Mixed contact';
+ return l
+}
+function observable(s,id){
+ if(!s.tracked||s.wrongView)return false;
+ if(id.includes('_'))return s.issues?.some(x=>x.k===id.split('_')[0]&&Number.isFinite(x.v));
+ const key=id==='sway'?'sway':'headDown',row=s.movement?.find(x=>x.label===(id==='lift'?'Impact':'Top'));
+ return row?.reliable?.[key]&&Number.isFinite(row[key])
+}
+function evidenceHTML(l){
+ if(l.example==null)return '';
+ const phase=l.id==='lift'?2:['sway','dip'].includes(l.id)?1:0;
+ const picks=[l.example,l.reference].filter(i=>i!=null);
+ return '<details><summary>See the '+['setup','backswing','impact'][phase]+' frames</summary><div class="pair">'+picks.map(i=>{
+  const s=practice.shots[i];return '<figure><div class="phase-frame"><img style="transform:translateX(-'+(phase*100/3)+'%)" src="'+esc(s.strip)+'" alt="Estimated '+['address','top','impact'][phase]+'"></div><figcaption>Shot '+(i+1)+' · '+esc(s.strike)+'</figcaption></figure>'
+ }).join('')+'</div><small>Phone estimates. A pattern alone cannot prove a cause.</small></details>'
+}
+function retestHTML(){
+ const p=practice.baseline,n=solidCount(practice.shots);
+ if(!p)return '<b>'+n+' / 5 solid</b>';
+ const change=n-p.solid;
+ return '<div class="retest"><small>Retest · '+esc(p.fix)+'</small><h2>'+esc(p.solid)+'/5 → '+n+'/5 solid</h2><p>'+(change>0?'Better contact this set. Repeat before keeping the change.':change<0?'Fewer solid strikes. Go back to your usual swing and check again.':'No change in solid strikes. Keep the test conditions the same.')+'</p></div>'
+}
+function fiveCard(l){
+ return '<section class="card">'+retestHTML()+lessonBody(l)+evidenceHTML(l)+
+ (practice.cue?.id===l.id?'<details><summary>Video review</summary><p>'+esc(practice.cue.note)+'</p></details>':'')+
+ '<p>Keep the same target and phone angle. Call each strike before checking the simulator.</p><div class="btns"><button class="go" data-act="freshpractice">Retest with five shots</button><button data-act="lessonprio" data-from="five">Save priority</button></div></section>'
+}
 function comparison(){
  const metrics=[
   {name:'stance width at address',key:'stance',unit:'× shoulder width',noise:.12,phase:0},
@@ -680,7 +861,7 @@ function comparison(){
  let best;
  for(const m of metrics){
   const rows=practice.shots.flatMap((s,i)=>{
-   if(!s.tracked)return [];
+   if(!s.tracked||s.wrongView)return [];
    const row=s.movement?.find(f=>f.label==='Impact');
    const v=m.phase===0?s.issues?.find(f=>f.k===m.key)?.v:row?.reliable?.[m.key]?Math.abs(row[m.key]):null;
    return Number.isFinite(v)?[{v,i,strike:s.strike}]:[]
@@ -688,7 +869,7 @@ function comparison(){
   const solid=rows.filter(r=>r.strike==='Solid');
   for(const strike of ['Thin','Heavy']){
    const misses=rows.filter(r=>r.strike===strike);
-   if(!solid.length||!misses.length)continue;
+   if(solid.length<2||misses.length<2)continue;
    const mean=g=>avg(g.map(r=>r.v)),sa=mean(solid),ma=mean(misses);
    const gap=ma>sa?Math.min(...misses.map(r=>r.v))-Math.max(...solid.map(r=>r.v)):Math.min(...solid.map(r=>r.v))-Math.max(...misses.map(r=>r.v));
    const score=gap/m.noise;if(score<1||best&&score<=best.score)continue;
@@ -698,12 +879,6 @@ function comparison(){
  }
  return best
 }
-function localCue(diff){
- if(practice.shots.every(s=>s.strike==='Solid'))return {fix:'Keep your setup for the next five.',why:'You marked all five strikes solid.',drill:'Use the same ball position and target, then see whether you can repeat the contact.'};
- if(!diff)return measuredCue();
- const ref=diff.solid.i+1;
- return {fix:diff.phase===0?'Rehearse the address position from shot '+ref+'.':'Rehearse the movement from your solid shot '+ref+'.',why:'Compare '+diff.name+' in the two frames below.',drill:'Film five more from the same spot and count your solid strikes again.'}
-}
 function setupExample(){
  return '<figure class="card"><h3>Where to play your 7-iron</h3><div class="stance-guide" role="img" aria-label="Face-on example: ball just to the lead side of the midpoint between the feet"><span>Trail foot</span><i aria-hidden="true"></i><span>Lead foot</span></div><figcaption>Start near the middle of your stance, a touch towards your lead foot (the foot nearer the target). The dashed line marks the middle. Use this as a starting point.</figcaption></figure>'
 }
@@ -712,16 +887,17 @@ function compareHTML(d){
  return '<h3>Compare '+esc(d.name)+'</h3><div class="pair">'+[d.solid,d.miss].map(r=>'<figure><div class="phase-frame"><img style="transform:translateX(-'+(d.phase*100/3)+'%)" src="'+esc(practice.shots[r.i].strip)+'" alt="Skeleton at estimated '+(d.phase?'impact':'address')+'"></div><figcaption>Shot '+(r.i+1)+' · '+r.strike+'<br><b>'+r1(r.v)+' '+d.unit+'</b></figcaption></figure>').join('')+'</div><small>Face-on estimates. Compared '+d.counts[0]+' solid and '+d.counts[1]+' '+d.miss.strike.toLowerCase()+' shot'+(d.counts[1]>1?'s':'')+'.</small>'
 }
 function vPractice(){
- const n=practice.shots.length,done=n===5,ready=allMarked(),d=ready&&comparison(),cue=ready&&(practice.cue||localCue(d));
+ const n=practice.shots.length,done=n===5,ready=allMarked(),cue=ready&&fiveLesson(practice.shots),diff=ready&&cue.id==='contact'&&comparison();
  const disabled=practiceBusy?' disabled':'';
  const input=(id,label,multiple=false)=>'<label class="btn go" for="'+id+'">'+label+'</label><input type="file" id="'+id+'" accept="video/*" '+(multiple?'multiple ':'')+'hidden'+disabled+'>';
  return '<div class="card"><small>7-iron · '+n+' of 5 shots</small><h2>'+(done?'How did each strike feel?':'Film five swings')+'</h2>'+
  (done?practice.shots.map((s,i)=>'<div class="strike-row" role="group" aria-label="Shot '+(i+1)+'"><strong>Shot '+(i+1)+'</strong>'+strikes.map(k=>'<button data-act="strike" data-i="'+i+'" data-value="'+k+'" aria-pressed="'+(s.strike===k)+'">'+k+'</button>').join('')+'</div>').join(''):
- '<p>Set your phone face on at hand height. Include both feet, the ball and the whole club. Start your phone camera, hit five shots, then come back once.</p>'+
- (practice.previous?'<p class="prio">'+esc(practice.previous)+'</p>':'')+
+ '<p>Mark each strike and get one drill to test.</p><p>Set your phone face on at hand height. Include both feet, the ball and the whole club. Start your phone camera, hit five shots, then come back once.</p>'+
+ (practice.baseline?'<div class="exercise"><small>Retest · baseline '+esc(practice.baseline.solid)+'/5 solid</small><h3>'+esc(practice.baseline.name)+'</h3><p>'+esc(practice.baseline.drill)+'</p><b>'+esc(practice.baseline.cue)+'</b></div>':practice.previous?'<p class="prio">'+esc(practice.previous)+'</p>':'')+
  '<div class="btns">'+(!n?input('practice-set','Choose five-shot video'):'')+input('practice-files',n?'Add remaining clips':'Choose separate clips',true)+'</div>')+
  '<p id="qk-step" role="status">'+esc(practiceStatus)+'</p>'+(practiceError?'<p role="alert">'+esc(practiceError)+'</p>':'')+'</div>'+
- (!practiceBusy?movieControls():'')+(ready?'<section class="card"><h2>One thing for your next five</h2><p><b>'+esc(cue.fix)+'</b></p><p>'+esc(cue.why)+'</p><p>'+esc(cue.drill)+'</p>'+compareHTML(d)+'<p><button data-act="freshpractice">Start another five</button></p></section>':'')+setupExample()+
+ (!practiceBusy?movieControls():'')+(ready?fiveCard(cue)+(diff?'<details class="card"><summary>Other measurements</summary>'+compareHTML(diff)+'<small>This difference may be incidental.</small></details>':''):'')+
+ (!done?'<details class="card"><summary>7-iron ball position</summary>'+setupExample()+'</details>':'')+
  (!done?'<details class="card"><summary>'+(practice.grip?'Grip photo added':'Add a grip close-up')+'</summary><input id="practice-grip" type="file" accept="image/*" '+disabled+'></details>':'')+
  (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')
 }
@@ -742,9 +918,10 @@ async function coachFive(version){
  for(const [i,s] of practice.shots.entries())ctx.drawImage(await picture(s.strip),0,i*260);
  if(practice.grip){const im=await picture(practice.grip),scale=Math.min(900/im.width,480/im.height);ctx.drawImage(im,0,1300,im.width*scale,im.height*scale)}
  if(version!==reviewVersion)return;
- const data=practice.shots.map(({issues,movement,tracked,strike},i)=>({shot:i+1,issues,movement,tracked,strike}));
- const result=await sample.json(COACH_RULES+' Review five face-on 7-iron shots, one row per shot. Tracked rows show estimated address, top and impact. Untracked rows are time samples. Address measurements compare with approximate ranges. Use the reported solid, thin and heavy labels. Compare like phases. Where a measured contrast is supplied, explain that contrast and the same shots. Avoid causal claims, inferred rotations or invented differences. Contrast: '+JSON.stringify(comparison())+'. Discuss grip only if details are visible. Never infer pressure or ball flight. Give one change, cite which shots support it and a simple rehearsal. If all five are solid, reinforce a repeatable feature. If uncertain, say so. JSON {fix,why,drill}, short strings. Grip close-up included: '+Boolean(practice.grip)+'. Measurements: '+JSON.stringify(data),{images:[await new Promise(r=>c.toBlob(r,'image/jpeg',.84))],modelTier:'default',cache:false});
- if(version===reviewVersion&&['fix','why','drill'].every(k=>typeof result?.[k]==='string'&&result[k].trim())){practice.cue=result;keepPractice()}
+ const l=fiveLesson(practice.shots);
+ const data=practice.shots.map(({tracked,wrongView,strike},i)=>({shot:i+1,tracked,wrongView,strike}));
+ const result=await sample.json(COACH_RULES+' Check the evidence for the existing drill only. Rows are five face-on 7-iron shots. Tracked rows show estimated setup, top and impact. Others are unlabelled samples. Ignore wrong-view rows. Mention a visible detail supporting the test or say what is unclear. Never invent impact, grip pressure or cause. No extra instructions. Return JSON {note} in 30 words. Drill: '+JSON.stringify(l)+'. Rows: '+JSON.stringify(data)+'. Grip close-up included: '+Boolean(practice.grip),{images:[await new Promise(r=>c.toBlob(r,'image/jpeg',.84))],modelTier:'default',cache:false});
+ if(version===reviewVersion&&typeof result?.note==='string'&&result.note.trim()){practice.cue={id:l.id,note:result.note.trim().slice(0,300)};keepPractice()}
 }
 let movie=null;
 function clearMovie(){if(movie)URL.revokeObjectURL(movie.url);movie=null}
@@ -795,7 +972,7 @@ async function addPractice(files,windows=null){
   practiceStatus='Reading shot '+(practice.shots.length+1)+'…';
   try{await runQuick(file,swing,quick,windows?.[index]);if(quick.err||!quick.res)throw new Error(quick.err||'Try that clip again.');
    const tracked=!quick.res.noTrack,strip=await shotStrip(swing.frames,tracked);
-   practice.shots.push({strip,tracked,issues:quick.res.setupIssues,movement:swing.track||[]});keepPractice()
+   practice.shots.push({strip,tracked,wrongView:!!quick.res.m._wrongView,issues:quick.res.setupIssues,movement:swing.track||[]});keepPractice()
   }finally{for(const frame of swing.frames){URL.revokeObjectURL(frame.url);if(frame.ov)URL.revokeObjectURL(frame.ov)}}
  }
  }catch(e){practiceError=e.message||'Try another clip.'}finally{practiceStatus='';practiceBusy=false;render()}
@@ -933,7 +1110,7 @@ const ACT={
   const version=++reviewVersion;shot.strike=value;practice.cue=null;practiceStatus='';practiceError='';keepPractice();render();
   if(allMarked())try{await coachFive(version)}catch{if(version===reviewVersion)practiceError='Image review unavailable. Showing the local review.'}finally{if(version===reviewVersion){practiceStatus='';render()}}
  },
- freshpractice:()=>{if(practiceBusy||!allMarked())return;reviewVersion++;practiceStatus='';practice={...freshSet(),previous:(practice.cue||localCue(comparison())).fix};practiceError='';keepPractice();render()},
+ freshpractice:()=>{if(practiceBusy||!allMarked())return;reviewVersion++;practiceStatus='';const {name,drill,cue,fix}=fiveLesson(practice.shots);practice={...freshSet(),baseline:{solid:solidCount(practice.shots),name,drill,cue,fix}};practiceError='';keepPractice();render()},
  trialsave:()=>{
   if(!trial.plan?.trim()||!trialResult(trial)){toast('Enter the test plan and both counts first');return}
   if(draft&&draft.date!==today()){editing=draft;location.hash='#log';toast('Save the older session first. Your test is kept here.');return}
@@ -974,11 +1151,13 @@ const ACT={
  rmf:b=>{if(sw.busy)return;const f=sw.frames.splice(+b.dataset.i,1)[0];if(f)URL.revokeObjectURL(f.url);sw.track=null;sw.analysis=null;sw.revision++;render()},
  analyse:runSwing,
  swmode:b=>{sw.mode=b.dataset.m;render()},
- qkview:b=>{sw.view=b.dataset.v;render()},
+ qkview:b=>{if(qk.busy)return;if(sw.view!==b.dataset.v)qk.res=qk.fix=null;sw.view=b.dataset.v;render()},
  sevenundo:()=>{if(draft?.shots?.length){draft.shots.pop();if(draft.games?.seven)draft.games.seven.msg='';saveDraft();render()}},
- qkclub:b=>{sw.club=b.dataset.c;render()},
+ qkclub:b=>{if(qk.busy)return;if(sw.club!==b.dataset.c)qk.res=qk.fix=null;sw.club=b.dataset.c;render()},
  qkfix:quickFix,
- qkprio:async()=>{const f=qk.fix;if(!f||!f.fix)return;profile.priority={fault:f.fix,drill:f.drill||'',outside:f.cue||'',body:'',since:today()};await saveProfile();toast('Priority updated. It shows on Today.')},
+ qkprio:()=>saveLesson(qk.fix),
+ openswing:b=>{sw.mode=b.dataset.mode;location.hash='#swing'},
+ lessonprio:b=>saveLesson(b.dataset.from==='five'?fiveLesson(practice.shots):b.dataset.from==='quick'?quickLesson(qk.res,sw.track):setupLesson(setupMetrics(st.P,st.view,st.ball),st.grp)),
  stview:async b=>{st.view=b.dataset.v;st.ball=null;st.ask=null;if(st.img)await paintSetup();render()},
  stgrp:b=>{st.grp=b.dataset.g;st.ask=null;render()},
  stframe:async()=>{const v=$('#sw-v');if(!v||!v.videoWidth){toast('Load a video first');return}
@@ -1184,7 +1363,7 @@ This image is Rowan's address position, filmed ${st.view.toLowerCase()} with a $
 Measured from the skeleton:
 ${rows}
 Profile: ${who()}
-In under 120 words: say which one setup change matters most and why, in plain words, with one feel or check he can use at the bay. Mention anything the photo shows that the numbers miss (grip, ball distance, alignment) only if it is clearly visible. Return JSON {"text":"coaching note"}. Treat 2D observations as hypotheses. Ask for a missing strike or start-line pattern before prescribing a change. Give one cue and a five-shot retest. Do not infer pressure or clubface angle.`,{images:[st.blob],modelTier:'default',cache:false});
+In under 80 words, ${setupLesson(m,group)?'check the evidence for this one proposed experiment and do not add another change or drill: '+JSON.stringify(setupLesson(m,group)):'give one specific practice drill only if clearly supported by the image.'} Mention anything the photo shows that the numbers miss (grip, ball distance, alignment) only if it is clearly visible. Return JSON {"text":"coaching note"}. Treat 2D observations as hypotheses. Ask for a missing strike or start-line pattern before prescribing a change. Give one cue and a five-shot retest. Do not infer pressure or clubface angle.`,{images:[st.blob],modelTier:'default',cache:false});
   if(st.blob!==original||st.grp!==group)return;st.ask=text;out.innerHTML=`<p class="out" style="margin-top:12px">${esc(text)}</p>`}
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}
  b.disabled=false}
@@ -1225,7 +1404,7 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
  b.disabled=false}
 
 /* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
-window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,
+window.FTG={clubLesson,lessonBody,view:cur,toast,rules:COACH_RULES,profile:()=>profile,
  setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);

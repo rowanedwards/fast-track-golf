@@ -100,7 +100,7 @@ class Player {
   }
   stops() { return [...new Set(this.points.filter(p => p.main).map(p => this.me.keys[p.phase]))]; } // pause on the thing to fix
   get points() { return ui.points || []; }
-  active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => Math.abs(this.me.keys[p.phase] - i) <= 2) || null; }
+  active() { const i = Math.round(this.pos); if (this.focus) return this.focus; return this.points.find(p => (p.main || ui.pro) && Math.abs(this.me.keys[p.phase] - i) <= 2) || null; }
   draw() {
     const { cv, g, me, pro } = this; if (!cv || !me || !cv.isConnected) return;
     const W = cv.parentElement.clientWidth, side = pro && ui.mode !== 'ghost', pw = side ? (W - 4) / 2 : W, maxH = Math.max(300, innerWidth < 860 ? innerHeight * 0.58 : Math.min(innerHeight - 370, 760));
@@ -161,7 +161,7 @@ const show = (screen, more = {}) => { if (screen !== 'live') stopLive(); Object.
 const pill = (r) => esc((r.club ? CLUBS[r.club] + ' · ' : '') + (r.view ? VIEWN[r.view] : 'No tracking'));
 const when = t => { const d = new Date(t), n = new Date(), same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
 const fileBtn = (id, label, cls, extra = '') => `<label class="${cls} filebtn" for="${id}">${label}<input type="file" id="${id}" accept="video/*" ${extra}></label>`;
-function topFault(r) { const f = r.an && r.an.faults[0]; return f ? E.FAULT_NAMES[f.k] : r.tracked ? 'Clean' : 'Replay only'; }
+function topFault(r) { const k = focusFault(r); return k ? E.FAULT_NAMES[k] : r.tracked ? 'No flag' : 'Replay only'; }
 
 function homeHTML() {
   const S = mine(), focus = S.length >= 3 ? trend(S) : '';
@@ -171,7 +171,7 @@ function homeHTML() {
    <div class="two">${fileBtn('c-film', ICON.film + 'Film', 'huge', 'capture="environment"')}${fileBtn('c-up', ICON.up + 'Upload', 'huge alt')}</div>
    <p>One swing, whole body in the picture. Film face on or down the line, I will work out which.</p>
    <button class="free" data-c="live">Hands-free: watch me hit balls</button><p id="c-live" role="status" hidden></p>
-  </div>${focus}</div>
+  </div><div class="btns"><button data-act="openswing" data-mode="setup">Check setup photo</button><a class="btn" href="#practice">Five-shot test</a></div>${focus}</div>
   <div><section><div class="hd"><h2>Your swings</h2>${S.length ? `<small>${S.length} saved</small>` : ''}</div>
    ${S.length ? `<div class="strip">${S.slice(0, 40).map(r => tile(r, topFault(r), when(r.at) + ' · ' + (r.view ? VIEWN[r.view] : ''), 'open')).join('')}</div>` : '<div class="empty">Your swings land here with the replay, the skeleton and the fix.</div>'}</section>
   <section><div class="hd"><h2>The pros</h2><button class="sm" data-c="addpro">Add a pro video</button></div>${proStrip()}</section></div></div>`;
@@ -181,9 +181,11 @@ function proStrip() {
   return `<div class="strip">${proNames().map(n => { const c = proClips(n), views = [...new Set(c.map(x => VIEWN[x.view]))]; return `<button class="tile ${ui.proName === n && ui.screen === 'swing' ? 'on' : ''}" data-c="pro" data-n="${esc(n)}"><span class="pic" ${c[0] ? `data-th="${esc(c[0].id)}"` : ''}>${c[0] ? '' : `<span class="ini">${esc(n.split(' ').map(x => x[0]).join(''))}</span>`}<span class="tag">${c[0] ? 'Compare' : 'Add clip'}</span></span>${esc(n)}<small>${esc(views.join(', ') || 'No clip yet')}</small></button>`; }).join('')}</div>`;
 }
 function trend(S) {
-  const r = S.filter(x => x.tracked).slice(0, 5), n = {}; r.forEach(x => x.an.faults.forEach(f => { n[f.k] = (n[f.k] || 0) + 1; })); const t = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
-  if (!t || t[1] < 2) return ''; const last = r[0].an.faults.some(f => f.k === t[0]);
-  return `<section class="sheet"><h3>${last ? 'Your pattern' : 'Getting better'}: ${esc(E.FAULT_NAMES[t[0]].toLowerCase())}</h3><p>Seen in ${t[1]} of your last ${r.length} swings${last ? '.' : ', but not the latest one.'} ${esc(E.FAULTS[t[0]].cue)}</p></section>`;
+  const rec = S.find(x => x.tracked), k = rec && focusFault(rec);
+  if (!k) return '';
+  const l = practicePoint(rec, k);
+  if (!l) return '';
+  return `<section class="sheet"><small>${esc(l.tag)}</small><h3>${esc(l.fix)}</h3><button data-c="open" data-id="${esc(rec.id)}">${esc(l.name)}</button></section>`;
 }
 async function fillThumbs() { for (const el of root.querySelectorAll('[data-th]')) { const r = list.get(el.dataset.th); if (!r) continue; const u = await thumbOf(r); if (u && el.isConnected && !el.querySelector('img')) { const im = new Image(); im.alt = ''; im.src = u; el.prepend(im); } } }
 
@@ -203,14 +205,39 @@ function screenHTML(rec, pro) {
   ${rec.tracked ? `<div class="phases">${E.PHASES.map(p => `<button data-c="phase" data-v="${p}" class="${flags.has(p) ? 'flag' : ''}" aria-pressed="false">${SHORT[p]}</button>`).join('')}</div>` : ''}
   <div class="row"><button data-c="speed" aria-label="Playback speed">${SPEEDS.find(s => s[0] === cfg.speed)?.[1] || '¼×'} speed</button>${rec.tracked ? `<button data-c="skel" aria-pressed="${cfg.skel}">Skeleton</button><button data-c="trace" aria-pressed="${cfg.trace}">Hand path</button>` : ''}${pro ? `<button data-c="ghost" aria-pressed="${ui.mode === 'ghost'}">Overlay</button>` : ''}</div></div></div>`;
 }
+// Compare only clips with this view and club group. Missing measurements are not passes.
+function practicePoint(rec, key) {
+  if (!rec.an || !Object.hasOwn(E.FAULTS, key)) return null;
+  const metric = key.replace(/_(lo|hi)$/, '').replace(/^tempo.*/, 'tempo');
+  const row = E.measures(rec.an, rec.club).find(x => x.k === metric);
+  if (!row) return null;
+  const phase = E.FAULT_PHASE[key], label = E.PHASE_NAMES[phase];
+  const comparable = mine().filter(x => x.at < rec.at && x.club === rec.club && x.view === rec.view && x.an)
+    .filter(x => E.measures(x.an, x.club).some(m => m.k === metric)).slice(0, 4);
+  const n = 1 + comparable.filter(x => x.an.faults.some(f => f.k === key)).length;
+  const tag = label + (comparable.length ? ' · flagged in ' + n + '/' + (1 + comparable.length) + ' similar swings' : ' · one swing');
+  const why = row.label + ' — ' + row.text + '. Approximate guide — ' + row.aim + '.';
+  return host.clubLesson(key, why, tag, rec.club);
+}
+function focusFault(rec) {
+  const flags = (rec.an?.faults || []).filter(f => f.sev >= 0.75);
+  // Only promote a small flag once it repeats on a comparable clip.
+  if (rec.ai?.fault && flags.some(f => f.k === rec.ai.fault)) return rec.ai.fault;
+  const previous = mine().filter(x => x.at < rec.at && x.club === rec.club && x.view === rec.view && x.an).slice(0, 2);
+  return (rec.an?.faults.find(f => previous.some(x => x.an.faults.some(t => t.k === f.k))) || flags[0])?.k;
+}
 function fixHTML(rec) {
   const main = ui.points.find(p => p.main), ai = rec.ai;
-  if (ai && ai.fix) return `<div class="fix"><small>Fix this first</small><h2>${esc(ai.fix)}</h2><p>${esc(ai.why)}</p><dl>${ai.feel ? `<div><dt>Think about</dt><dd>${esc(ai.feel)}</dd></div>` : ''}${ai.drill ? `<div><dt>Before the next ball</dt><dd>${esc(ai.drill)}</dd></div>` : ''}${ai.good ? `<div><dt>Keep doing</dt><dd>${esc(ai.good)}</dd></div>` : ''}</dl><div class="btns">${main ? '<button class="pri" data-c="showfix">Show me</button>' : ''}<button data-c="prio">Make this my priority</button></div></div>`;
-  const wait = ui.asking === rec.id ? '<p class="mute" role="status">Claude is looking at your swing as well…</p>' : ui.aiErr ? `<p class="mute">${esc(ui.aiErr)} <button class="quiet" data-c="ask">Try again</button></p>` : sample && imgMax ? '<div class="btns"><button data-c="ask">Ask Claude to look closer</button></div>' : '';
+  const wait = rec.ai ? '' : ui.asking === rec.id ? '<p class="mute" role="status">Claude is looking at your swing as well…</p>' : ui.aiErr ? `<p class="mute">${esc(ui.aiErr)} <button class="quiet" data-c="ask">Try again</button></p>` : sample && imgMax ? '<div class="btns"><button data-c="ask">Ask Claude to look closer</button></div>' : '';
+  const l = main?.k && practicePoint(rec, main.k);
+  if (l) return `<div class="fix">${host.lessonBody(l)}
+    <p>Hit five to the same target. Count solid strikes and film again from this angle.</p>
+    <div class="btns"><button class="pri" data-c="showfix">Show me</button><button data-c="prio">Make this my priority</button></div>
+    ${ai?.fault === main.k && ai.why ? '<details><summary>Video review</summary><p>' + esc(ai.why) + '</p></details>' : ''}${wait}</div>`;
+  if (ai?.fix && ai.drill && !ai.fault) return `<div class="fix"><small>Fix this first</small><h2>${esc(ai.fix)}</h2><p>${esc(ai.why)}</p><dl>${ai.feel ? `<div><dt>Think about</dt><dd>${esc(ai.feel)}</dd></div>` : ''}${ai.drill ? `<div><dt>Before the next ball</dt><dd>${esc(ai.drill)}</dd></div>` : ''}${ai.good ? `<div><dt>Keep doing</dt><dd>${esc(ai.good)}</dd></div>` : ''}</dl><div class="btns"><button data-c="prio">Make this my priority</button></div></div>`;
   if (!rec.tracked) return `<div class="fix"><h2>Replay only</h2><p>The body tracker could not start here, so there is no skeleton on this one. ${sample ? 'Claude can still coach you from the pictures.' : ''}</p>${rec.why ? `<small>Reason: ${esc(rec.why)}</small>` : ''}${wait}</div>`;
-  if (!main) return `<div class="fix good"><small>Your swing</small><h2>Nothing big to fix</h2><p>Everything I can measure from this angle is where it should be. Film the other angle next, or compare with a pro.</p>${wait}</div>`;
-  const F = E.FAULTS[main.k];
-  return `<div class="fix"><small>Fix this first</small><h2>${esc(F.cue)}</h2><p>${esc(F.what)}</p><dl><div><dt>Before the next ball</dt><dd>${esc(E.DRILLS[main.k])}</dd></div></dl><div class="btns"><button class="pri" data-c="showfix">Show me</button><button data-c="prio">Make this my priority</button></div>${wait}</div>`;
+  if (!main) return `<div class="fix good"><small>Your swing</small><h2>Nothing big to fix</h2><p>No clear issue stood out from this angle. Film the other angle next, or compare with a pro.</p>${wait}</div>`;
+  return '<div class="fix"><h2>Check the recording</h2><p>Film again with the whole body in frame so this measurement can be checked.</p></div>';
 }
 const pointRow = (p, i) => `<li><button data-c="point" data-i="${i}" aria-pressed="false"><span><b>${esc(p.title)}</b><small>${esc(p.text)}</small></span><small>${E.PHASE_NAMES[p.phase]}</small></button></li>`;
 function swingHTML() {
@@ -218,7 +245,7 @@ function swingHTML() {
   if (ui.pro) return compareHTML(rec);
   const M = rec.an ? E.measures(rec.an, rec.club) : [], extra = ui.points.map((p, i) => [p, i]).filter(([p]) => !p.main);
   return `<div class="watch">${screenHTML(rec)}<div class="side">${fixHTML(rec)}
-  ${extra.length ? `<section style="margin:0"><h3>Also worth a look</h3><ul class="pts">${extra.map(([p, i]) => pointRow(p, i)).join('')}</ul></section>` : ''}
+  ${extra.length ? `<details class="sheet"><summary>Other observations</summary><ul class="pts">${extra.map(([p, i]) => pointRow(p, i)).join('')}</ul></details>` : ''}
   ${rec.tracked ? `<section style="margin:0"><div class="hd"><h3>Put it beside a pro</h3></div>${proStrip()}</section>` : ''}
   ${M.length ? `<details class="sheet"><summary>All the numbers</summary><table class="meas"><tbody>${M.map(m => `<tr><td>${esc(m.label)}<br><small>${esc(m.aim)}</small></td><td class="${m.ok ? 'yes' : 'no'}">${esc(m.text)}</td></tr>`).join('')}</tbody></table><small>Measured from one phone camera, so treat a couple of centimetres or degrees as noise. It cannot see the clubface: use the sim numbers for that.</small></details>` : ''}
   ${rec.tracked ? `<details class="sheet"><summary>Something look wrong?</summary><p>If a moment is off, move the replay to the right spot and tap what it is.</p><div class="btns">${['address', 'top', 'impact'].map(p => `<button class="sm" data-c="setkey" data-v="${p}">This is ${E.PHASE_NAMES[p].toLowerCase()}</button>`).join('')}</div><p>Camera angle: ${VIEWN[rec.view].toLowerCase()}. <button class="quiet" data-c="view">Change to ${VIEWN[rec.view === 'face' ? 'dtl' : 'face'].toLowerCase()}</button></p></details>` : ''}
@@ -271,11 +298,12 @@ function buildPoints() {
   if (ui.pro) {
     const seen = new Set(); ui.points = E.compare(me, me.an, ui.pro, ui.pro.an).filter(d => d.big && !seen.has(d.k) && seen.add(d.k)).slice(0, 6).map((d, i) => ({ ...d, k: null, title: d.name + ' at ' + (d.phase === 'top' ? 'the top' : E.PHASE_NAMES[d.phase].toLowerCase()), main: !i })); return;
   }
-  const M = E.measures(me.an, me.club), P = me.an.faults.slice(0, 5).map((f, i) => { const m = M.find(x => x.k === f.k.replace(/_(lo|hi)$/, '').replace(/^tempo.*/, 'tempo')); return { k: f.k, phase: f.phase, title: E.FAULT_NAMES[f.k], text: E.FAULTS[f.k].what + (m && f.k !== 'finish' ? ' ' + (m.text[0].toUpperCase() + m.text.slice(1)) + ', aim for ' + m.aim + '.' : ''), main: !i }; });
-  const ai = rec.ai; // Claude may choose a different priority, and may see things the skeleton cannot
-  if (ai && ai.fault && P.some(p => p.k === ai.fault)) P.forEach(p => { p.main = p.k === ai.fault; });
-  for (const q of ai?.points || []) P.push({ part: q.part, phase: q.phase, title: q.title, text: q.text, joints: true, main: false });
-  if (P.length && !P.some(p => p.main)) P[0].main = true;
+  const primary = focusFault(rec);
+  const P = me.an.faults.filter(f => f.k === primary || f.sev >= 0.75).map(f => {
+    const l = practicePoint(rec, f.k);
+    return { k: f.k, phase: f.phase, title: l?.fix || E.FAULT_NAMES[f.k], text: l?.why || E.FAULTS[f.k].what, main: f.k === primary };
+  });
+  for (const q of rec.ai?.points || []) P.push({ part: q.part, phase: q.phase, title: q.title, text: q.text, joints: true, main: false });
   ui.points = P.sort((a, b) => b.main - a.main);
 }
 async function openSwing(id, { ask = false, auto = true } = {}) {
@@ -315,7 +343,7 @@ const still = async (sw, ph) => V.blobOf(V.stillOf(sw, sw.keys[ph]), 0.8);
 const reason = e => e?.code === 'not_granted' ? 'Claude was not allowed to look at this one.' : e?.code === 'rate_limited' ? 'Claude is busy. Give it a minute.' : 'Claude could not look at this one.';
 const words = (v, n) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '';
 async function askCoach(rec, me) {
-  if (ui.asking) return; ui.asking = rec.id; ui.aiErr = ''; if (ui.id === rec.id) renderSide();
+  if (ui.asking) return; const measured = rec.an; ui.asking = rec.id; ui.aiErr = ''; if (ui.id === rec.id) renderSide();
   try {
     const phs = E.PHASES.slice(0, Math.max(1, Math.min(6, imgMax))), imgs = []; for (const p of phs) imgs.push(await still(me, p));
     const a = await sample.json(`${host.rules}
@@ -325,11 +353,11 @@ ${rec.tracked ? `Skeleton measurements (single camera, couple of cm or degrees o
 Faults the measurements flagged, biggest first: ${JSON.stringify(rec.an.faults.map(f => ({ id: f.k, name: E.FAULT_NAMES[f.k] })))}. Choose the one most likely to hurt his strike or direction. If the pictures show the flagged fault is wrong, say so by choosing another.` : 'There are no skeleton measurements, so judge from the pictures.'}
 His current priority: ${JSON.stringify(host.profile().priority || null)}. Handicap ${JSON.stringify(host.profile().handicap ?? null)}, injuries ${JSON.stringify(host.profile().injury || 'none given')}. Stick with his priority if it still applies.
 Points are extra things you can see in a picture that the measurements missed. At most 2, and none if you are not sure.
-Reply with ONLY JSON: {"fix":"the one change, max 9 words","fault":"id of the flagged fault it matches, or null","why":"one plain sentence on what you saw and what it does to the ball","feel":"one thing to think about over the ball, max 10 words","drill":"one rehearsal before the next ball, max 20 words","good":"one real strength, max 12 words","points":[{"phase":"address|takeaway|top|delivery|impact|finish","part":"${Object.keys(PARTS).join('|')}","title":"max 5 words","text":"what is wrong and what better looks like, max 20 words"}]}`, { images: imgs, modelTier: 'default', cache: false });
+Reply with ONLY JSON: {"fix":"the one change, max 9 words","fault":"id of the flagged fault it matches, or null","why":"one plain sentence on visible evidence only, never infer pressure, clubface or ball flight","feel":"one thing to think about over the ball, max 10 words","drill":"one rehearsal before the next ball, max 20 words","good":"one real strength, max 12 words","points":[{"phase":"address|takeaway|top|delivery|impact|finish","part":"${Object.keys(PARTS).join('|')}","title":"max 5 words","text":"what is wrong and what better looks like, max 20 words"}]}`, { images: imgs, modelTier: 'default', cache: false });
     const ai = { fix: words(a?.fix, 120), fault: rec.an?.faults.some(f => f.k === a?.fault) ? a.fault : null, why: words(a?.why, 300), feel: words(a?.feel, 160), drill: words(a?.drill, 240), good: words(a?.good, 160), points: (Array.isArray(a?.points) ? a.points : []).filter(p => p && E.PHASES.includes(p.phase) && Object.hasOwn(PARTS, p.part) && words(p.title, 60) && words(p.text, 200)).slice(0, 2).map(p => ({ phase: p.phase, part: p.part, title: words(p.title, 60), text: words(p.text, 200) })) };
-    if (!ai.fix) throw new Error('empty answer'); rec.ai = ai; touch(rec);
+    if (rec.an !== measured || gone.has(rec.id)) { ui.asking = null; return; } if (!ai.fix || !ai.drill) throw new Error('empty answer'); rec.ai = ai; touch(rec);
   } catch (e) { console.warn(e); if (ui.id === rec.id) ui.aiErr = reason(e); }
-  ui.asking = null; if (ui.id === rec.id && !ui.pro) { buildPoints(); renderSide(); } if (hands.on && rec.ai) speak(rec.ai.fix);
+  ui.asking = null; if (ui.id === rec.id && !ui.pro) { buildPoints(); renderSide(); } if (hands.on && rec.ai && ui.id === rec.id && !rec.an?.faults.length) speak(rec.ai.fix);
 }
 async function askCompare() {
   const rec = list.get(ui.id), me = ui.me, pro = ui.pro, pid = ui.proId, name = ui.proName; ui.asking = 'cmp'; ui.aiErr = ''; renderSide();
@@ -399,7 +427,13 @@ const ACT = {
   speed: b => { const i = SPEEDS.findIndex(s => s[0] === cfg.speed); cfg.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; saveCfg(); b.textContent = SPEEDS.find(s => s[0] === cfg.speed)[1] + ' speed'; },
   skel: b => flip(b, 'skel'), trace: b => flip(b, 'trace'), ghost: b => { ui.mode = ui.mode === 'ghost' ? 'side' : 'ghost'; b.setAttribute('aria-pressed', ui.mode === 'ghost'); player.draw(); },
   ask: () => askCoach(list.get(ui.id), ui.me), askcmp: askCompare,
-  prio: async () => { const r = list.get(ui.id), m = ui.points.find(p => p.main), ai = r.ai; await host.setPriority({ fault: ai?.fix || E.FAULTS[m.k].what, drill: ai?.drill || E.DRILLS[m.k], outside: ai?.feel || E.FAULTS[m.k].cue, body: E.FAULTS[m?.k]?.cue || '' }); host.toast('Set as your priority'); },
+  prio: async () => {
+    const rec = list.get(ui.id), main = ui.points.find(p => p.main), l = main?.k && practicePoint(rec, main.k);
+    const choice = l || rec.ai;
+    if (!choice?.fix || !choice.drill) return;
+    await host.setPriority({ fault: choice.fix, drill: choice.drill, outside: choice.cue || choice.feel || '', body: '' });
+    host.toast('Set as your priority');
+  },
   best: () => { const r = list.get(ui.id); r.best = !r.best; touch(r); host.toast(r.best ? 'Saved. Compare against it any time.' : 'Removed'); renderSide(); },
   del: async () => { if (!ui.sure) { ui.sure = true; renderSide(); return; } await drop(list.get(ui.id)); ACT.home(); }, delpro: async () => { if (!ui.sure) { ui.sure = true; renderSide(); return; } await drop(list.get(ui.proId)); openSwing(ui.id); },
   view: () => redo(sw => { sw.view = sw.view === 'face' ? 'dtl' : 'face'; }),
