@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fast-track golf</title>
+<meta name="claude:search" content="A golf swing coach for the phone. Film or upload a swing and it plays back with the skeleton drawn on, marks what to fix, and puts it side by side with a pro. Also holds the practice plan, session log and progress charts. Deep green with a flag red accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -64,7 +65,7 @@ td input{min-height:36px;padding:5px 6px;width:64px;font-size:16px}td input.club
 video{width:100%;max-height:60vh;background:#000;border-radius:10px;display:block}
 input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .out{white-space:pre-wrap}.coach dt{font-weight:600;margin-top:8px}.coach dd{margin:2px 0 0}
-.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 8px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:600}
 .nav a svg{width:24px;height:24px}.nav a.on{color:var(--flag)}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:9;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -73,22 +74,20 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--flag)}
 .warn{color:var(--warn)}details summary{cursor:pointer;font-weight:600;min-height:32px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(min-width:600px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.frames{grid-template-columns:repeat(6,minmax(0,1fr))}}
-.nav{grid-template-columns:repeat(6,1fr)}
-body.practice .nav{display:none}
+
 .practice-photo{max-width:100%;height:auto;display:block}
 .strike-row,.pair{display:grid;align-items:center;gap:5px}.strike-row{grid-template-columns:auto repeat(3,1fr);margin:6px 0}.strike-row button{padding:6px}.strike-row [aria-pressed=true]{background:var(--green);color:white}.pair{grid-template-columns:1fr 1fr}.pair figure,.card figure,figure.card{margin:0 0 12px}.phase-frame{overflow:hidden}.phase-frame img{display:block;width:300%;max-width:none}.stance-guide{background:#e5efe6;color:#183328;margin:12px 0;padding:18px 8%;display:flex;justify-content:space-between;position:relative}.stance-guide span{border-bottom:5px solid #294c3e}.stance-guide:before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:2px dashed #597065}.stance-guide i{position:absolute;left:55%;top:35%;width:16px;height:16px;border-radius:50%;background:white;border:2px solid #31543f}
 </style>
+<link rel="stylesheet" href="swing-ui.css">
 </head>
 <body>
 <header class="top"><div class="row"><div><small class="mute">Rowan's fast-track plan</small><h1 id="ttl">Today</h1></div><span id="sync" class="pill">Loading…</span></div></header>
-<main class="wrap" id="view"><div class="card"><p>Loading your plan…</p></div></main>
+<main id="studio" hidden></main>
+<div class="wrap" id="view" role="main"><div class="card"><p>Loading your plan…</p></div></div>
 <nav class="nav" id="nav">
-<a href="#practice" data-v="practice">Film swings</a>
-<a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Today</a>
-<a href="#log" data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Log</a>
-<a href="#swing" data-v="swing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Swing</a>
-<a href="#progress" data-v="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>Progress</a>
-<a href="#profile" data-v="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Me</a>
+<a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5 22 7v10l-6-3.5"/></svg>Coach</a>
+<a href="#play" data-v="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l11 4-11 4"/></svg>Practice</a>
+<a href="#more" data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</a>
 </nav>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -121,7 +120,7 @@ const TYPES={
  play:{name:'Play 18',min:150,sub:'Full routine, every shot counts'}
 };
 const ROT=['approach','change','short','wedges','play'];
-const VIEWS={practice:'Film your swing',today:'Today',log:'Log a session',swing:'Swing check',progress:'Progress',profile:'Me'};
+const VIEWS={coach:'Swing coach',play:'Practice',more:'More',practice:'Five-shot practice',today:'Today',log:'Log a session',swing:'Setup and frames',progress:'Progress',profile:'Me'};
 const BENCH=[['Driver distance','285 yd','259 yd'],['Fairways hit','50%','48%'],['Greens per round','10.6','5.8'],['Approach proximity','65 ft (20 m)','104 ft (32 m)'],['Up and down inside 50 yd','54%','39%'],['Three-putts per round','0.9','1.5'],['Doubles or worse per round','0.27','2.88']];
 const COACH_RULES=`You are the golf coach in Rowan's fast-track program toward a scratch handicap. He practises 4 to 5 times a week at X Golf (a simulator bay in Perth) and films swings on his phone.
 Coaching principles you must follow:
@@ -207,11 +206,11 @@ const sortS=()=>sessions.sort((a,b)=>(b.date+(b.created||0)).localeCompare(a.dat
 const baselines=()=>sessions.filter(s=>s.type==='baseline'&&s.games?.['base-app']?.prox?.length===14);
 const fullNine=s=>s.games?.nine?.prox?.length===9;
 function suggest(){
- if(!sessions.length)return 'first';
+ const real=sessions.filter(s=>s.type!=='sim');if(!real.length)return 'first';
  const b=baselines()[0];
  if(!b)return 'baseline';
  if(daysBetween(b.date,today())>=28)return 'baseline';
- const last=sessions.find(s=>s.type!=='baseline');
+ const last=real.find(s=>s.type!=='baseline');
  if(!last)return 'approach';
  if(last.date===today()&&Object.hasOwn(TYPES,last.type))return last.type;
  return ROT[(ROT.indexOf(last.type)+1)%ROT.length]||'approach'}
@@ -221,24 +220,24 @@ function blocks(type){
  const p=P(),fault=p.fault||'No fault picked yet. Use this block for clean strike: ball first, then turf.',drill=p.drill||'Line on the mat (or a towel 10 cm behind the ball). Strike the ball before the line.';
  const oc=p.outside||'Pick a start line and say it out loud before each ball.',bc=p.body?'Body cue for slow reps only: '+p.body:'';
  const speed=profile.sticks&&!String(profile.injury||'').trim()?'Optional speed work after warming up, if the bay allows it and you have room to swing. Stop if it hurts.':'';
- const change={t:'Change block',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
- const transferA={t:'Transfer block',m:30,x:`New club and target every ball, 60 to 170 m. Outside cue: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
+ const change={t:'Fix it',m:15,x:`${fault}\nDrill: ${drill}\n${bc}\n10 to 15 blocked balls, slow motion first. Feel over result.`};
+ const transferA={t:'Mix it up',m:30,x:`New club and target every ball, 60 to 170 m. Think about: ${oc}\nCall your shape and carry before you look. Check the numbers only every 3 to 5 balls.`,gen:[60,170]};
  switch(type){
  case 'first':return[
-  {t:'Set up the camera',m:5,x:'Tripod behind you, on the line of your hands, pointing at the target (down the line). Lens at hand height, about 3 m back, phone upright. Your whole body, both feet and the club at the top must be in frame. Slow motion on. Mark the tripod spot so it is the same next time.'},
-  {t:'Warm up and test clip',m:8,x:'A few easy wedges, then film one 7-iron swing. Open the Swing tab, tap Check my last swing and pick the clip. If the skeleton shows on all six frames, the camera is right. If not, move the tripod back or fix the light and try again.'},
+  {t:'Set up the camera',m:5,x:'Stand the phone facing your chest, square to the target line (face on). Lens at hand height, about 3 m back, phone upright. Your whole body, both feet and the ball must be in frame. Slow motion on. Mark the tripod spot so it is the same next time.'},
+  {t:'Warm up and test clip',m:8,x:'A few easy wedges, then film one 7-iron swing. Open the Coach tab and add the clip. If the skeleton follows you through the swing, the camera is right. If not, move the phone back or fix the light and try again.'},
   {t:'10 shots with a 7-iron',m:20,x:'One target, the same for every ball. Full routine, one ball at a time. Film each swing if you can. After every shot, or at the end if the screen lists all ten, photograph the sim data screen with the button below. Hire clubs are fine, just tick the box.',game:'seven'},
-  {t:'Face on clips',m:7,x:'Move the tripod to face your chest, square to the target line. Film 3 more 7-iron swings. Run Check my last swing on your best and your worst.'},
+  {t:'Film 3 more',m:7,x:'Leave the phone where it is. Film 3 more 7-iron swings, then add your best and your worst in the Coach tab.'},
   {t:'Finish',m:5,x:'Tap Finish and log, write two lines on how it felt, then tap Save and get coaching.'}];
  case 'baseline':return[
   {t:'Warm up',m:5,x:'10 easy wedges.'},
   {t:'Approach test',m:20,x:'2 balls each to 50, 70, 90, 110, 130, 150 and 170 m, in random order, one ball at a time. Enter how far each finished from the pin.',game:'base-app'},
   {t:'Driver test',m:15,x:'10 drivers into a 30 m wide fairway. Enter carry, ball speed and whether it stayed in.',game:'base-drv'},
-  {t:'Film',m:5,x:'3 swings down the line and 3 face on, with a 7-iron and the driver. Lens at hand height, whole club in frame. Record the matching sim result separately. Then use the Swing tab.'}];
+  {t:'Film',m:5,x:'3 face-on swings with a 7-iron and 3 with the driver. Lens at hand height, feet and ball in frame. Record the matching sim result separately. Then add them in the Coach tab.'}];
  case 'approach':return[{t:'Warm up',m:10,x:'Easy wedges, building to full.'},change,transferA,
   {t:'Test: 9 to 9',m:15,x:'9 shots to 9 random distances, 60 to 170 m. Lowest total wins. Film 3 swings.',game:'nine',range:[60,170]}];
  case 'change':return[{t:'Warm up',m:10,x:'Easy wedges. '+speed},{...change,m:25},
-  {t:'Transfer block',m:20,x:`Same move with mid irons, a new target every ball. Outside cue: ${oc}`,gen:[110,170]},
+  {t:'Mix it up',m:20,x:`Same move with mid irons, a new target every ball. Think about: ${oc}`,gen:[110,170]},
   {t:'Driver test',m:15,x:'10 drivers into a 30 m fairway. Commit to a start line every ball. Film 3 swings.',game:'driver'}];
  case 'short':return[{t:'Warm up',m:5,x:'A few chips and 2 m putts.'},
   {t:'Short putts 1 to 3 m',m:20,x:'10 balls each from 1, 2 and 3 m, moving round the hole. 2 second still look at the back of the ball before every putt.'},
@@ -246,7 +245,7 @@ function blocks(type){
   {t:'Chips and pitches',m:20,x:'10 up-and-down attempts inside 50 m from different lies. Count saves.',game:'short'}];
  case 'wedges':return[{t:'Warm up',m:10,x:'Easy wedges. '+speed},
   {t:'Distance ladder',m:20,x:'40, 50, 60 … 100 m and back down. One ball each. Note carry vs target. Once a week, do one round of deliberate extremes: feet together, half swings, hit it low, hit it high.'},
-  {...transferA,x:`Random approach 40 to 130 m. Outside cue: ${oc}`,gen:[40,130]},
+  {...transferA,x:`Random approach 40 to 130 m. Think about: ${oc}`,gen:[40,130]},
   {t:'Test: 9 to 9 wedges',m:15,x:'9 shots to 9 random distances, 40 to 100 m. Lowest total wins. Film 3 swings.',game:'nine',range:[40,100]}];
  case 'play':return[{t:'Play 18',m:150,x:'Full routine every shot. Pick targets from your own dispersion: aim at the fat side when the miss brings trouble. Avoid doubles.',game:'round'}];
  }return[]}
@@ -317,7 +316,7 @@ function gameHTML(b){
   const f=[['p1','1 m putts made /10'],['p2','2 m putts made /10'],['p3','3 m putts made /10'],['lag','Lags inside 1 m /10'],['ud','Up and downs /10']];
   return `<div class="grid2" style="margin-top:8px">${f.map(([id,l])=>`<div><label for="sg-${id}">${l}</label><input id="sg-${id}" type="number" inputmode="numeric" min="0" max="10" data-gf="${k}" data-f="${id}" value="${esc(g[id]??'')}"></div>`).join('')}</div>`}
  if(g.kind==='round'){
-  const f=[['score','Score'],['par','Par'],['fw','Fairways hit'],['gir','Greens in regulation'],['putts','Putts'],['ud','Up and downs'],['dbl','Doubles or worse'],['course','Course or sim course']];
+  const f=[['score','Score'],['par','Par'],['fw','Fairways hit'],['gir','Greens in regulation'],['putts','Putts'],['ud','Up and downs'],['tp','Three-putts'],['dbl','Doubles or worse'],['course','Course or sim course']];
   return `<div class="grid2" style="margin-top:8px">${f.map(([id,l])=>`<div><label for="rd-${id}">${l}</label><input id="rd-${id}" ${id==='course'?'':'type="number" inputmode="numeric"'} data-gf="${k}" data-f="${id}" value="${esc(g[id]??'')}"></div>`).join('')}</div>`}
  return ''}
 function scoreOf(s){
@@ -344,7 +343,7 @@ function vToday(){
  return `${needProfile?`<div class="card"><h3>First, tell the coach about you</h3><p>Handicap or usual score, height and any injuries change what we work on.</p><div class="btns"><a class="btn" href="#profile" style="text-decoration:none">Fill in my details</a></div></div>`:''}
  <div class="card hero"><span class="pill">${fmtD(today())}${type===sug?' · suggested':''}</span>
  <h1 style="margin:10px 0 4px">${esc(T.name)}</h1><p class="mute">${esc(T.sub)} · about ${T.min} min</p>
- ${p.fault&&type!=='baseline'?`<div class="prio" style="margin-top:12px;border-color:#fff"><small>Current priority</small><p style="font-weight:600;margin:2px 0">${esc(p.fault)}</p><p>Outside cue: ${esc(p.outside||'–')}</p></div>`:''}
+ ${p.fault&&type!=='baseline'?`<div class="prio" style="margin-top:12px;border-color:#fff"><small>What you are fixing</small><p style="font-weight:600;margin:2px 0">${esc(p.fault)}</p><p>Think about: ${esc(p.outside||'–')}</p></div>`:''}
  ${type==='baseline'&&b?`<p class="note" style="color:var(--ink)">Retest: compare against ${fmtD(b.date)}.</p>`:''}
  <div class="btns">${live&&live.type===type?`<button class="pri" data-act="finish">Finish and log</button>`:`<button class="pri" data-act="start" data-t="${type}">${draft?'Review unfinished session':'Start session'}</button>`}</div></div>
  ${draft&&(!live||live.type!==type)?`<p class="note">You have an unfinished ${esc(TYPES[draft.type]?.name||'session')} from ${fmtD(draft.date)}. Save it in Log before starting another.</p>`:''}
@@ -356,8 +355,9 @@ function vToday(){
   ${live&&live.type===type&&x.game?gameHTML(x):''}
   ${live&&live.type===type?`<div class="btns"><button class="sm" data-act="timer" data-i="${i}" data-m="${x.m}"><span class="timer" id="tm-${i}" style="font-size:18px">${timers[i]?'Stop':'Timer '+x.m+':00'}</span></button><button class="sm" data-act="doneb" data-i="${i}">${doneB[i]?'Undo':'Done'}</button></div>`:''}
  </div>`).join('')}
- ${!(live&&live.type===type)?'<p class="mute">Start the session to unlock scoring and timers.</p>':''}</div>
- ${retest!=null&&type!=='baseline'?`<p class="mute">Next retest ${retest>0?'in '+retest+' days':'is due now'}. Every 4 weeks we repeat the baseline to see what moved.</p>`:''}`}
+ ${!(live&&live.type===type)?'<p class="mute">Tap Start session to keep score.</p>':''}</div>
+ ${retest!=null&&type!=='baseline'?`<p class="mute">Next retest ${retest>0?'in '+retest+' days':'is due now'}. Every 4 weeks we repeat the baseline to see what moved.</p>`:''}
+ <div class="card"><h2>More tools</h2><div class="btns"><a class="btn" style="text-decoration:none" href="#practice">Five-shot practice</a><a class="btn" style="text-decoration:none" href="#swing">Setup photo and frames</a></div></div>`}
 
 function sessForm(s){
  const sc=scoreOf(s);
@@ -395,11 +395,11 @@ function vLog(){
  const hist=sessions.slice(0,60);
  return `${editing?sessForm(editing):`<div class="card"><h2>Nothing in progress</h2><p>Start a session on the Today tab, or log one you've already done.</p><div class="btns"><button class="go" data-act="newlog">Log a session</button></div></div>`}
  ${draft&&editing!==draft?'<div class="card"><button data-act="resume">Return to unfinished session</button></div>':''}
- <div class="card"><h2>History</h2>${hist.length?`<ul class="list">${hist.map(s=>{const sc=scoreOf(s);return `<li><div><b>${fmtD(s.date)}</b> · ${esc(TYPES[s.type]?.name||s.type)}<br><small>${sc?r1(sc.v)+' '+esc(sc.l):'no test score'}${s.coach?.headline?' · '+esc(s.coach.headline):''}</small></div>
+ <div class="card"><h2>History</h2>${hist.length?`<ul class="list">${hist.map(s=>{const sc=scoreOf(s);return `<li><div><b>${fmtD(s.date)}</b> · ${esc(s.type==='sim'?'X Golf numbers':TYPES[s.type]?.name||s.type)}<br><small>${sc?r1(sc.v)+' '+esc(sc.l):'no test score'}${s.coach?.headline?' · '+esc(s.coach.headline):''}</small></div>
  <div style="display:flex;gap:6px;flex:none"><button class="sm" data-act="open" data-id="${esc(s.id)}">Open</button><button class="sm" data-act="del" data-id="${esc(s.id)}">${delArm===s.id?'Sure?':'Delete'}</button></div></li>`}).join('')}</ul>`:'<p class="mute">No sessions yet. Your first will be the baseline test.</p>'}</div>`}
 
 /* swing */
-const sw={mode:'quick',track:null,outcome:'',url:null,view:'Down the line',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,time:0,revision:0,busy:false};
+const sw={mode:'quick',track:null,outcome:'',url:null,view:'Face on',club:'7 iron',frames:[],inT:null,outT:null,analysis:null,time:0,revision:0,busy:false};
 const st={view:'Face on',grp:'iron',img:null,P:null,W:0,H:0,ball:null,over:null,msg:'',ask:null,revision:0};
 
 /* ---------- body tracking (Google MediaPipe Pose, shipped with the app) ---------- */
@@ -490,7 +490,7 @@ function trialHTML(){
 }
 function setupHTML(){
  const m=st.P?setupMetrics(st.P,st.view,st.ball):null;const ref=(profile.setupRef||{})[st.view+'|'+st.grp];
- return `<div class="card"><h2>Setup check</h2><p class="mute">Pick a start line and a spot on it just ahead of the ball. Aim the clubface at that spot first, then set your feet for the intended shot. For a stock iron, check where the ball sits between your feet. Use a separate reference for the driver.</p><p class="mute">Tripod at hand height. Face on: directly opposite your hands, square to the target line. Down the line: behind the hands, lens parallel to your target line. Keep the whole club and both feet in frame.</p>
+ return `<div class="card"><h2>Setup check</h2><p class="mute">Pick a start line and a spot on it just ahead of the ball. Aim the clubface at that spot first, then set your feet for the intended shot. For a stock iron, check where the ball sits between your feet. Use a separate reference for the driver.</p><p class="mute">Tripod at hand height. Face on: directly opposite your hands, square to the target line. Down the line, if you ever have room: behind the hands, lens parallel to your target line. Keep the whole club and both feet in frame.</p>
  <div class="chips" style="margin-top:8px">${['Face on','Down the line'].map(v=>`<button class="sm ${st.view===v?'on':''}" data-act="stview" data-v="${v}">${v}</button>`).join('')}</div>
  <div class="chips" style="margin-top:8px">${[['driver','Driver'],['iron','Iron'],['wedge','Wedge']].map(([k,l])=>`<button class="sm ${st.grp===k?'on':''}" data-act="stgrp" data-g="${k}">${l}</button>`).join('')}</div>
  <div class="btns"><label class="btn go" for="st-file" style="color:#fff;margin:0;display:inline-flex;align-items:center">Take or pick a photo</label><input id="st-file" type="file" accept="image/*" hidden>
@@ -626,7 +626,7 @@ Reply with ONLY JSON: {"fix":"the one change, max 12 words","why":"one sentence 
 function quickHTML(){
  const r=qk.res,f=qk.fix;
  const top=`<div class="card hero"><h2 style="margin:0 0 6px">Check my last swing</h2><p class="mute">Film with the phone's camera, walk over, tap the button and pick the clip. The app finds address, top and impact, tracks your skeleton and gives you one fix.</p>
- <div class="chips" style="margin-top:8px">${['Down the line','Face on'].map(v=>`<button class="sm" data-act="qkview" data-v="${v}" style="${sw.view===v?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.view===v}">${v}</button>`).join('')}</div>
+ <div class="chips" style="margin-top:8px">${['Face on','Down the line'].map(v=>`<button class="sm" data-act="qkview" data-v="${v}" style="${sw.view===v?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.view===v}">${v}</button>`).join('')}</div>
  <div class="chips" style="margin-top:8px">${['Driver','7 iron','Wedge'].map(c=>`<button class="sm" data-act="qkclub" data-c="${c}" style="${sw.club===c?'background:#fff;color:#0f4a32;border-color:#fff':'background:transparent;color:#fff;border-color:rgba(255,255,255,.45)'}" aria-pressed="${sw.club===c}">${c}</button>`).join('')}</div>
  <div class="btns"><label class="btn pri" for="qk-file" style="margin:0;display:inline-flex;align-items:center;background:var(--flag);border-color:var(--flag);color:#fff;font-size:18px;min-height:56px;padding:12px 22px">${qk.busy?'Working…':'Check my last swing'}</label><input id="qk-file" type="file" accept="video/*" hidden ${qk.busy?'disabled':''}></div>
  <p id="qk-step" style="margin-top:8px;font-weight:600">${esc(qk.step)}</p>${qk.err?`<p style="color:#ffd2cf">${esc(qk.err)}</p>`:''}</div>`;
@@ -721,7 +721,7 @@ function vPractice(){
  '<p id="qk-step" role="status">'+esc(practiceStatus)+'</p>'+(practiceError?'<p role="alert">'+esc(practiceError)+'</p>':'')+'</div>'+
  (!practiceBusy?movieControls():'')+(ready?'<section class="card"><h2>One thing for your next five</h2><p><b>'+esc(cue.fix)+'</b></p><p>'+esc(cue.why)+'</p><p>'+esc(cue.drill)+'</p>'+compareHTML(d)+'<p><button data-act="freshpractice">Start another five</button></p></section>':'')+setupExample()+
  (!done?'<details class="card"><summary>'+(practice.grip?'Grip photo added':'Add a grip close-up')+'</summary><input id="practice-grip" type="file" accept="image/*" '+disabled+'></details>':'')+
- (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')+'<p><a href="#today">More training tools</a></p>'
+ (ready?'<details class="card"><summary>All five swings</summary>'+practice.shots.map((s,i)=>'<h3>Shot '+(i+1)+' · '+s.strike+'</h3><small>'+(s.tracked?'Estimated address · top · impact':'Three moments in time')+'</small><img class="practice-photo" src="'+esc(s.strip)+'" alt="Three frames from this swing">').join('')+'</details>':'')
 }
 async function picture(src){
  const im=new Image();im.src=src;await im.decode();return im
@@ -809,9 +809,9 @@ function vSwing(){
  const seg=`<div class="chips" style="margin-bottom:12px">${[['quick','Quick check'],['setup','Setup'],['frames','Frames']].map(([k,l])=>`<button class="${sw.mode===k?'on':''}" data-act="swmode" data-m="${k}">${l}</button>`).join('')}</div>`;
  if(sw.mode==='quick')return seg+quickHTML();
  if(sw.mode==='setup')return seg+setupHTML()+trialHTML()+`<p class="mute">You can also check the address position from a swing video: load it under Swing frames, then tap Check my setup on this frame.</p>`;
- return seg+`<details class="card"><summary>How to film so Claude can read it</summary><p>Set the lens at hand height and mark the tripod spot. Down the line: behind the hands, parallel to the target line. Face on: opposite your hands, perpendicular to the target line. Include your feet and the full club arc. Photograph the sim numbers separately if needed. Slow motion on. One swing per clip is easiest.</p></details>
+ return seg+`<details class="card"><summary>How to film so Claude can read it</summary><p>Set the lens at hand height and mark the tripod spot. Face on: opposite your hands, perpendicular to the target line. Down the line, if you ever have room: behind the hands, parallel to the target line. Include your feet and the full club arc. Photograph the sim numbers separately if needed. Slow motion on. One swing per clip is easiest.</p></details>
  <div class="card"><h2>Load a swing</h2>
- <div class="grid2"><div><label for="sw-view">Camera</label><select id="sw-view" data-sw="view">${['Down the line','Face on'].map(v=>`<option ${v===sw.view?'selected':''}>${v}</option>`).join('')}</select></div>
+ <div class="grid2"><div><label for="sw-view">Camera</label><select id="sw-view" data-sw="view">${['Face on','Down the line'].map(v=>`<option ${v===sw.view?'selected':''}>${v}</option>`).join('')}</select></div>
  <div><label for="sw-club">Club</label><input id="sw-club" data-sw="club" value="${esc(sw.club)}"></div></div>
  <label for="sw-outcome">What happened on this shot?</label><input id="sw-outcome" data-sw="outcome" value="${esc(sw.outcome)}" placeholder="e.g. 7-iron, thin strike, started right, finished 12 m right">
  <label for="sw-file">Video from your camera roll</label><input id="sw-file" type="file" accept="video/*">
@@ -888,20 +888,21 @@ function vProfile(){
  <label><input type="checkbox" style="width:auto;min-height:0" data-pf="bayExport" ${profile.bayExport?'checked':''}> Shot data can be exported</label>
  <label><input type="checkbox" style="width:auto;min-height:0" data-pf="sticks" ${profile.sticks?'checked':''}> I have speed sticks</label>
  <div class="btns"><button class="go" data-act="saveprof">Save</button></div></div>
- <div class="card"><h2>Current priority</h2><p class="mute">One fault at a time. The coach fills this in, and you can edit it.</p>
+ <div class="card"><h2>What you are fixing</h2><p class="mute">One fault at a time. The coach fills this in, and you can edit it.</p>
  ${[['fault','The fault'],['drill','Drill'],['outside','Outside cue'],['body','Body cue (slow reps only)']].map(([k,l])=>`<label for="q-${k}">${l}</label><input id="q-${k}" data-qf="${k}" value="${esc(priorityForm[k]??p[k]??'')}">`).join('')}
  ${p.since?`<p class="mute">Since ${fmtD(p.since)}</p>`:''}<div class="btns"><button class="go" data-act="saveprio">Save priority</button></div></div>
  <div class="card"><h2>Plan</h2><p>The full research and reasoning behind this app: <a href="https://claude.ai/artifact/2rXdAy6AczLFq2ptzweJvK">Rowan's fast-track golf plan</a>.</p></div>`}
 
 /* ---------- render ---------- */
-const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'practice'};
+const cur=()=>{const h=location.hash.slice(1);return Object.hasOwn(VIEWS,h)?h:'coach'};
 const chartObservers=[];
 function render(){
  chartObservers.splice(0).forEach(o=>o.disconnect());
  const oldVideo=$('#sw-v');if(oldVideo?.readyState&&oldVideo.src===sw.url)sw.time=oldVideo.currentTime;
- const v=cur();document.body.classList.toggle('practice',v==='practice');$('#ttl').textContent=VIEWS[v];
- document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
- $('#view').innerHTML=({practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
+ const v=cur();$('#ttl').textContent=VIEWS[v];
+ document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(['coach','play'].includes(v)?v:'more')));
+ const own=['coach','play','more'].includes(v);$('#view').hidden=own;
+ $('#view').innerHTML=({coach:()=>'',play:()=>'',more:()=>'',practice:vPractice,today:vToday,log:vLog,swing:vSwing,progress:vProgress,profile:vProfile})[v]();
  if(v==='progress'){
   const app=sessions.filter(fullNine).slice().reverse().map(s=>({d:s.date,y:scoreOf(s).v}));
   if(app.length>1)line('ch-app',app,'m');
@@ -910,7 +911,7 @@ function render(){
  if(v==='swing')bindVideo();
  for(const k in timers)tick(k)}
 function sync(t){$('#sync').textContent=t}
-window.addEventListener('hashchange',()=>{pickType=null;render();scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{pickType=null;render();window.dispatchEvent(new Event('ftg:view'));scrollTo(0,0)});
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
@@ -1118,7 +1119,7 @@ function bindVideo(){
 /* ---------- Claude ---------- */
 const ERR={not_granted:'You declined Claude for this page. Reload to be asked again.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a bit.',session_expired:'Sign in to Claude again.',image_rejected:'That image could not be read. Try another screenshot.',refused:'Claude declined that one. Try a different image.',invalid_json:'The answer came back garbled. Tap again.',images_unavailable:'Images are not available in this view.',sampling_disabled:'Claude is not available for this account.'};
 const errText=e=>ERR[e?.code]||'Could not reach Claude. Tap to try again.';
-function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not recorded; verify before comparing',type:TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
+function brief(s){const g=s.games||{},o={date:s.date,simUnits:s.units||'not recorded; verify before comparing',type:s.type==='sim'?'X Golf numbers from photos':TYPES[s.type]?.name||s.type,minutes:s.minutes,feel:s.feel};
  if(g.nine)o.nineToNine=g.nine.targets.map((t,i)=>({target_m:t,fromPin_m:g.nine.prox[i]})).filter(x=>x.fromPin_m!=null);
  if(g['base-app'])o.baselineApproach=g['base-app'].targets.map((t,i)=>({target_m:t,fromPin_m:g['base-app'].prox[i]})).filter(x=>x.fromPin_m!=null);
  const d=g.driver||g['base-drv'];if(d)o.driverTest=d.balls;
@@ -1221,6 +1222,14 @@ Reply with ONLY JSON: {"summary":"2 sentences on the week","keepPriority":true|f
  catch(e){out.innerHTML=`<p class="warn">${esc(errText(e))}</p>`}
  b.disabled=false}
 
+/* ---------- bridge to the swing coach (swing-ui.mjs) ---------- */
+window.FTG={view:cur,toast,rules:COACH_RULES,profile:()=>profile,ready:()=>profileReady||!window.claude?.use,
+ sessions:()=>sessions,addRound:r=>saveSession({id:uid(),date:today(),units:unitsFor(),type:'play',feel:'',shots:[],swing:[],games:{round:{kind:'round',...r}},done:{}}),
+ // Shots read from photos of the sim screen, always in m and km/h. One session a day holds them all.
+ shotsToday:()=>sessions.find(s=>s.date===today()&&s.type==='sim')?.shots||[],
+ addShots:async rows=>{const s=sessions.find(x=>x.date===today()&&x.type==='sim')||{id:uid(),date:today(),units:{distance:'m',speed:'km/h'},type:'sim',feel:'',shots:[],swing:[],games:{},done:{}};await saveSession({...clone(s),shots:[...s.shots,...rows]})},
+ setHand:async h=>{profile.hand=h;localProfileEdits.add('hand');await saveProfile()},
+ setPriority:async p=>{profile.priority={...p,since:today()};localProfileEdits.add('priority');await saveProfile()}};
 /* ---------- start ---------- */
 for(const [i,end] of Object.entries(draft?.deadlines||{}))startTimer(i,end);
 sortS();render();sync('This device');
@@ -1259,10 +1268,12 @@ sortS();render();sync('This device');
  },err=>{clearTimeout(to);sync('Could not sync');console.warn(err)});
  refreshIdle()})();
 function refreshIdle(){
+ window.dispatchEvent(new Event('ftg:data'));
  if((cur()==='practice'&&movie)||(cur()==='swing'&&sw.url)||(cur()==='today'&&draft)||document.querySelector('#view :focus'))return;
  render()
 }
 }
 </script>
+<script type="module" src="swing-ui.mjs"></script>
 </body>
 </html>
